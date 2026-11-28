@@ -163,7 +163,11 @@ const closedOn = (key: string) => s.value[key] !== false
 const closedCover = computed(() => (closed.value && closedOn('UseCover') ? closed.value.Cover || null : null))
 const closedLogo = computed(() => { const images = closed.value?.Logo?.Images || {}; const first = (Object.values(images)[0] as any[]) || []; return first[0] ? { src: first[0].Src, width: closed.value.Logo.Width } : null })
 const closedWhen = computed(() => (closed.value?.ShowReopenAt && closed.value.ReopenAt ? new Intl.DateTimeFormat(site.value?.Route?.LanguageIsoCode || 'fr', { dateStyle: 'full', timeStyle: 'short', timeZone: 'Europe/Paris' }).format(new Date(closed.value.ReopenAt)) : ''))
-const known = ['hero', 'slideshow', 'banners', 'products', 'image_text', 'richtext', 'columns', 'lookbook', 'stories', 'reviews', 'newsletter', 'social', 'announcement', 'custom_html', 'code', 'main_header', 'main_footer', 'main_page', 'contact_form', 'store_locator', 'whatsapp_signup', 'main_catalog', 'main_product', 'main_cart', 'main_search', 'main_404', 'main_look', 'closed_message']
+const known = ['hero', 'slideshow', 'banners', 'products', 'image_text', 'richtext', 'columns', 'lookbook', 'stories', 'reviews', 'newsletter', 'social', 'announcement', 'custom_html', 'code', 'main_header', 'main_footer', 'main_page', 'contact_form', 'store_locator', 'whatsapp_signup', 'main_catalog', 'main_product', 'main_cart', 'main_search', 'main_404', 'main_look', 'closed_message', 'countdown']
+// « Compte à rebours »: once its date is past, the section goes (as the page is drawn, then in the browser when it reaches zero), stays at zero or shows a text
+const countdownEnd = computed(() => (type.value === 'countdown' ? Date.parse(String(s.value.EndAt || '')) : NaN))
+const countdownOver = ref(type.value === 'countdown' && !(countdownEnd.value > Date.now()))
+const countdownGone = computed(() => type.value === 'countdown' && (isNaN(countdownEnd.value) || (countdownOver.value && (s.value.WhenOver || 'hide') === 'hide')))
 const { cart, show: showPanel } = useCart()
 const { customer, favorites, url: accountUrl, favoritesUrl } = useAccount()
 // the filters of a category (sizes, colours, price): chosen in a panel, kept in the address so a filtered list can be shared
@@ -188,7 +192,7 @@ const logoFile = computed(() => {
 const searchOpen = useState<boolean>('sf-search-open', () => false)
 const openSearch = (event: MouseEvent) => { if (s.value.SearchPanel === false || event.metaKey || event.ctrlKey || event.shiftKey) { return } event.preventDefault(); searchOpen.value = true }
 const searchUrl = computed(() => (site.value?.Route?.Prefix || '') + (lang.value === 'fr' ? '/recherche' : '/search'))
-const zoomAt = ref(-1)   // the photo of the product shown full screen (-1 = none)
+const zoomAt = ref(-1)   // the photo or the video of the product shown full screen (-1 = none)
 // footer « pays et langue »: the country comes from the visitor's choice (kept in the browser), asked once otherwise
 const regionName = ref(''), regionCurrency = ref('')
 const regionUrl = computed(() => { const here = site.value?.Route; return (here?.Prefix || '') + '/' + (here?.LanguageIsoCode === 'fr' ? 'pays-et-langue' : 'country-and-language') + '?retour=' + encodeURIComponent((here?.Prefix || '') + '/' + (here?.Rest || '')) })
@@ -335,7 +339,7 @@ onBeforeUnmount(() => { if (typeof window !== 'undefined') { keepList(); window.
 </script>
 
 <template>
-  <section v-if="known.includes(type)" :class="[band, { 'has-closed-cover': closedCover }]" :style="closedCover ? { ...frame, background: closedCover.BackgroundColor, color: closed.Style?.TextColor } : frame" :data-section="type">
+  <section v-if="known.includes(type) && !countdownGone" :class="[band, { 'has-closed-cover': closedCover }]" :style="closedCover ? { ...frame, background: closedCover.BackgroundColor, color: closed.Style?.TextColor } : frame" :data-section="type">
     <template v-if="closedCover">
       <img v-if="closedCover.Type === 'image'" class="sf-closed-cover" :src="closedCover.ImageURL" alt="" fetchpriority="high">
       <iframe v-else-if="closedCover.Type === 'video'" class="sf-closed-cover" :src="closedCover.VideoBackgroundURL" title="" allow="autoplay; fullscreen" tabindex="-1" aria-hidden="true" />
@@ -402,6 +406,11 @@ onBeforeUnmount(() => { if (typeof window !== 'undefined') { keepList(); window.
           <SfSocial v-if="closedOn('ShowSocial') && closed.SocialLinks?.length" :list="closed.SocialLinks" shape="round" :size="40" />
         </template>
       </div>
+      <component :is="s.Url ? 'a' : 'div'" v-else-if="type === 'countdown'" :href="s.Url || undefined" class="sf-cd-band" :class="['is-' + (s.Layout || 'inline'), 'is-' + (s.Align || 'center')]" :style="{ '--cd-gap': (s.Gap ?? 48) + 'px' }">
+        <span v-if="t.Title && !(countdownOver && s.WhenOver === 'text')" class="sf-cd-title" :style="{ fontSize: (s.TitleSize || 16) + 'px', textTransform: s.TitleCase === 'normal' ? undefined : 'uppercase' }">{{ t.Title }}</span>
+        <span v-if="countdownOver && s.WhenOver === 'text'" class="sf-cd-title" :style="{ fontSize: (s.TitleSize || 16) + 'px' }">{{ t.OverText }}</span>
+        <SfCountdown v-else :at="s.EndAt" :size="Number(s.DigitSize) || 20" :weight="s.DigitWeight || 400" :separators="s.Separators !== false" :labels="s.Labels !== false" :hide-days="!!s.HideDays" :lang="site.Route?.LanguageIsoCode" @over="countdownOver = true" />
+      </component>
       <div v-else-if="type === 'custom_html'" class="sf-custom" :style="align" v-html="customHtml" />
       <!-- a section the shop wrote in code (Liquid): drawn and cleaned by the server (server/utils/liquid.ts); in a preview, what went wrong is said in its place -->
       <div v-else-if="type === 'code'" class="sf-liquid" :style="{ textAlign: ['center', 'right'].includes(String(s.Align)) ? s.Align : undefined }">
@@ -544,7 +553,7 @@ onBeforeUnmount(() => { if (typeof window !== 'undefined') { keepList(); window.
         <SfGallery :images="product.Images" :sets="product.ImageSets" :video="product.Video" :name="product.Name" :layout="s.GalleryLayout" :per-view="Number(s.GalleryPerView) || 2" :arrows="s" :thumbs="s.GalleryThumbs" :fit="s.GalleryFit" :scroll="s.GalleryScroll" @zoom="zoomAt = $event"><SfTryOnButton :product="product" /></SfGallery>
         <!-- the column is as tall as the photos; inside it the blocks follow the scroll (when the shop asked) and stop where the section ends, before the next one -->
         <div class="sf-info-col" :class="{ 'is-sticky': s.InfoSticky !== false, 'is-center': s.InfoY === 'center' }"><div ref="infoBox" class="sf-info" :style="info"><SfBlocks :blocks="blocks" /></div></div>
-        <LazySfZoom v-if="zoomAt >= 0" :images="product.Images" :start="zoomAt" :name="product.Name" @close="zoomAt = -1" />
+        <LazySfZoom v-if="zoomAt >= 0" :images="product.Images" :video="product.Video" :start="zoomAt" :name="product.Name" @close="zoomAt = -1" />
       </div>
 
       <!-- a content page of the shop: its title and its text, written in the Pages tab of Digipart -->

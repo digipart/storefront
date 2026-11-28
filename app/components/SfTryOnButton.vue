@@ -16,8 +16,22 @@ const place = () => {
   const wrap = box.value?.closest('.sf-gallery-wrap') as HTMLElement | null
   if (!wrap) { return }
   const around = wrap.getBoundingClientRect()
-  const shown = [...wrap.querySelectorAll<HTMLElement>('.sf-gallery > img, .sf-gallery > .sf-gallery-film')].map(el => el.getBoundingClientRect()).find(r => r.width > 0 && r.right > around.left + 1 && r.left < around.right - 1)
-  if (!shown) { spot.value = {}; return }
+  // the photo seen: the one that fills the most of the frame of the photos (never the column around it), cut to that frame
+  const view = (wrap.querySelector<HTMLElement>('.sf-gallery') || wrap).getBoundingClientRect()
+  const seen = [...wrap.querySelectorAll<HTMLElement>('.sf-gallery > img, .sf-gallery > .sf-gallery-film')].map((el) => {
+    let r: { left: number, right: number, top: number, bottom: number } = el.getBoundingClientRect()
+    // « Photo entière »: the picture is drawn smaller than its box, in its middle
+    const img = el as HTMLImageElement
+    if (el.tagName === 'IMG' && img.naturalWidth > 0 && getComputedStyle(el).objectFit === 'contain') {
+      const k = Math.min((r.right - r.left) / img.naturalWidth, (r.bottom - r.top) / img.naturalHeight), w = img.naturalWidth * k, h = img.naturalHeight * k
+      const x = r.left + ((r.right - r.left) - w) / 2, y = r.top + ((r.bottom - r.top) - h) / 2
+      r = { left: x, right: x + w, top: y, bottom: y + h }
+    }
+    const left = Math.max(r.left, view.left), right = Math.min(r.right, view.right), top = Math.max(r.top, view.top), bottom = Math.min(r.bottom, view.bottom)
+    return { left, right, top, area: Math.max(0, right - left) * Math.max(0, bottom - top) }
+  }).sort((a, b) => b.area - a.area)[0]
+  if (!seen || seen.area <= 0) { spot.value = {}; return }
+  const shown = { top: seen.top, right: seen.right }
   const header = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sf-header-h')) || 0
   const top = shown.top - around.top, pageTop = around.top + window.scrollY + top
   spot.value = { top: Math.round(top + 12 + Math.max(0, header - pageTop)) + 'px', right: Math.round(around.right - Math.min(shown.right, around.right) + 12) + 'px' }

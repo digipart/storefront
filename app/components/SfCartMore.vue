@@ -1,8 +1,8 @@
 <script setup lang="ts">
 // « Complétez votre panier »: products that go with what is in the cart (the recommendations of Digipart for its first article, then its category, then the newest), added in one tap when they have
 // no size to choose.
-// `product`: the product to go with (the one just added), instead of the first article of the cart; `title`: another title
-const props = defineProps<{ product?: number, title?: string }>()
+// `product`: the product to go with (the one just added), instead of the first article of the cart; `title`: another title; `side`: a list in a panel beside the cart (theme setting)
+const props = defineProps<{ product?: number, title?: string, side?: boolean }>()
 const site = inject<Ref<any>>('sfSite')!
 const w = useWords()
 const { cart, add, busy } = useCart()
@@ -19,7 +19,7 @@ const shown = computed(() => products.value.filter(product => product.Available 
 </script>
 
 <template>
-  <section v-if="shown.length" class="sf-more" :aria-label="title || w('Complétez votre panier')">
+  <section v-if="shown.length" class="sf-more" :class="{ 'is-side': side }" :aria-label="title || w('Complétez votre panier')">
     <h3>{{ title || w('Complétez votre panier') }}</h3>
     <div class="sf-more-row">
       <article v-for="product in shown" :key="product.Id" class="sf-more-card">

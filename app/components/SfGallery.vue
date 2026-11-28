@@ -15,7 +15,7 @@ const slides = computed<Slide[]>(() => {
 })
 // how wide a photo is drawn, for the browser to take the right size of it
 const sizes = computed(() => '(max-width: 767px) 100vw, ' + (layout.value === 'grid' || (layout.value === 'carousel' && per.value > 1) ? Math.round(64 / (layout.value === 'carousel' ? per.value : 2)) : 64) + 'vw')
-const emit = defineEmits<{ zoom: [index: number] }>()
+const emit = defineEmits<{ zoom: [index: number] }>()   // the place in the photos and the video, as the viewer lists them
 const w = useWords()
 const layout = computed(() => (['grid', 'stack', 'carousel', 'slider'].includes(String(props.layout)) ? String(props.layout) : 'grid'))
 const per = computed(() => Math.max(1, Math.min(3, Number(props.perView) || 2)))
@@ -32,10 +32,12 @@ const thumbsPhone = computed(() => (look.value.GalleryThumbsMobile === 'below' |
 const phoneFit = computed(() => (['cover', 'contain'].includes(String(look.value.GalleryCropMobile)) ? String(look.value.GalleryCropMobile) : (look.value.GalleryCrop === 'contain' ? 'contain' : 'cover')))
 const thumbsAlign = computed(() => (['center', 'end'].includes(String(look.value.GalleryThumbsAlign)) ? String(look.value.GalleryThumbsAlign) : 'start'))
 // « Cadre à la forme de la photo »: the frame is as wide as a photo of the theme's format at that height, and stands left, centre or right in its column; the thumbnails stay beside it
-const hugging = computed(() => props.layout === 'slider' && props.fit === 'screen' && look.value.GalleryFrame === 'photo')
+// « Photo entière » in a frame of the whole column draws the photo in the middle of the frame: the frame then takes the photo's width, in the middle, so the thumbnails stay beside the photo
+const wholeInColumn = computed(() => look.value.GalleryFrame !== 'photo' && look.value.GalleryCrop === 'contain' && ['left', 'right'].includes(thumbsAt.value))
+const hugging = computed(() => props.layout === 'slider' && props.fit === 'screen' && (look.value.GalleryFrame === 'photo' || wholeInColumn.value))
 const hug = computed(() => {
   if (!hugging.value) { return {} }
-  const at = ['center', 'right'].includes(String(look.value.GalleryAlign)) ? String(look.value.GalleryAlign) : 'left'
+  const at = wholeInColumn.value ? 'center' : ['center', 'right'].includes(String(look.value.GalleryAlign)) ? String(look.value.GalleryAlign) : 'left'
   // beside thumbnails on the left the row is reversed: its start is the right side
   const reversed = thumbsAt.value === 'left'
   return { '--gjust': at === 'center' ? 'center' : (at === 'left') !== reversed ? 'flex-start' : 'flex-end', '--gml': at === 'left' ? '0' : 'auto', '--gmr': at === 'right' ? '0' : 'auto' }
@@ -76,12 +78,12 @@ const arrow = (next: boolean) => {
 </script>
 
 <template>
-  <div class="sf-gallery-wrap" :class="['is-' + layout, 'is-ta-' + thumbsAlign, 'is-mfit-' + phoneFit, { 'has-hover-arrows': arrows?.ArrowHover, 'is-thumbs-left': layout === 'slider' && thumbsAt === 'left', 'is-thumbs-right': layout === 'slider' && thumbsAt === 'right', 'is-thumbs-inside': layout === 'slider' && (thumbsAt === 'inside' || thumbsAt === 'inside_right'), 'is-thumbs-end': thumbsAt === 'inside_right', 'is-fit-screen': layout === 'slider' && fit === 'screen', 'is-hug': hugging, 'is-scroll-down': layout === 'slider' && scroll === 'down', 'has-mh': Number(look.GalleryHeightMobile) > 0 }]" :style="frame">
+  <div class="sf-gallery-wrap" :class="['is-' + layout, 'is-ta-' + thumbsAlign, 'is-mfit-' + phoneFit, { 'has-hover-arrows': arrows?.ArrowHover, 'is-thumbs-left': layout === 'slider' && thumbsAt === 'left', 'is-thumbs-right': layout === 'slider' && thumbsAt === 'right', 'is-thumbs-inside': layout === 'slider' && (thumbsAt === 'inside' || thumbsAt === 'inside_right'), 'is-thumbs-end': thumbsAt === 'inside_right', 'is-fit-screen': layout === 'slider' && fit === 'screen', 'is-hug': hugging, 'is-whole': look.GalleryCrop === 'contain', 'is-scroll-down': layout === 'slider' && scroll === 'down', 'has-mh': Number(look.GalleryHeightMobile) > 0 }]" :style="frame">
     <div ref="track" class="sf-gallery" :class="'is-' + layout" @scroll.passive="watch">
       <template v-if="slides.length"><template v-for="(item, n) in slides" :key="item.kind + item.src">
-        <video v-if="item.kind === 'file'" class="sf-gallery-film" muted loop playsinline :autoplay="n === 0" :preload="n === 0 ? 'auto' : 'metadata'" :aria-label="w('Vidéo du produit')"><source :src="item.src" :type="video?.MimeType || 'video/mp4'"></video>
-        <span v-else-if="item.kind === 'vimeo'" class="sf-gallery-film is-vimeo"><iframe :src="item.src" :title="w('Vidéo du produit')" :loading="n === 0 ? 'eager' : 'lazy'" allow="autoplay; fullscreen; picture-in-picture" /></span>
-        <img v-else :src="item.src" :srcset="sets?.[item.i] || undefined" :sizes="sizes" :alt="item.i === 0 ? name : ''" :loading="n === 0 ? 'eager' : 'lazy'" :fetchpriority="n === 0 ? 'high' : undefined" decoding="async" role="button" tabindex="0" :aria-label="w('Agrandir la photo {a}', { a: item.i + 1 })" @click="emit('zoom', item.i)" @keydown.enter="emit('zoom', item.i)">
+        <video v-if="item.kind === 'file'" class="sf-gallery-film" muted loop playsinline :autoplay="n === 0" :preload="n === 0 ? 'auto' : 'metadata'" :aria-label="w('Vidéo du produit')" @click="emit('zoom', n)"><source :src="item.src" :type="video?.MimeType || 'video/mp4'"></video>
+        <span v-else-if="item.kind === 'vimeo'" class="sf-gallery-film is-vimeo" @click="emit('zoom', n)"><iframe :src="item.src" :title="w('Vidéo du produit')" :loading="n === 0 ? 'eager' : 'lazy'" allow="autoplay; fullscreen; picture-in-picture" /></span>
+        <img v-else :src="item.src" :srcset="sets?.[item.i] || undefined" :sizes="sizes" :alt="item.i === 0 ? name : ''" :loading="n === 0 ? 'eager' : 'lazy'" :fetchpriority="n === 0 ? 'high' : undefined" decoding="async" role="button" tabindex="0" :aria-label="w('Agrandir la photo {a}', { a: item.i + 1 })" @click="emit('zoom', n)" @keydown.enter="emit('zoom', n)">
       </template></template>
       <span v-else class="sf-card-empty" aria-hidden="true" />
     </div>

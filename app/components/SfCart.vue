@@ -14,6 +14,16 @@ const titles = { favorites: 'Mes favoris', cart: 'Produits dans mon panier', acc
 const addedLine = computed(() => (added.value ? cart.value.Lines.find((line: any) => line.IdProduct === added.value!.IdProduct && (!added.value!.IdProductAttribute || line.IdProductAttribute === added.value!.IdProductAttribute)) || cart.value.Lines.find((line: any) => line.IdProduct === added.value!.IdProduct) || null : null))
 const sections = computed(() => (french.value ? { profile: 'profil', orders: 'commandes', loyalty: 'fidelite', addresses: 'adresses' } : { profile: 'profile', orders: 'orders', loyalty: 'loyalty', addresses: 'addresses' }))
 const logged = computed(() => !!account.customer.value && !account.customer.value.Guest)
+// the products that go with the cart (theme setting « Produits proposés dans le panier »): under the articles, in a panel on the left of the cart (a computer only), or none
+const suggest = computed(() => String(site.value?.Theme?.Settings?.CartSuggestions || 'below'))
+const wide = ref(false)
+let wideQuery: MediaQueryList | null = null
+const onWide = () => { wide.value = !!wideQuery?.matches }
+onMounted(() => { wideQuery = window.matchMedia('(min-width: 1000px)'); onWide(); wideQuery.addEventListener('change', onWide) })
+onBeforeUnmount(() => wideQuery?.removeEventListener('change', onWide))
+const sideOn = computed(() => suggest.value === 'side' && wide.value)
+const belowOn = computed(() => suggest.value === 'below' || (suggest.value === 'side' && !wide.value))
+const sideShown = computed(() => sideOn.value && ((tab.value === 'cart' && cart.value.Lines.length > 0) || tab.value === 'added'))
 const favs = computed(() => account.favoriteProducts.value.filter((p: any) => account.favorites.value.includes(p.Id)))
 onMounted(() => { load(); account.load() })
 watch([open, tab], ([now]) => {
@@ -28,9 +38,10 @@ watch(logged, (now, before) => { if (now !== before) { load() } })   // the cart
 </script>
 
 <template>
-  <div v-if="open" class="sf-drawer" @keydown.esc="open = false">
+  <div v-if="open" class="sf-drawer" :class="{ 'has-side': sideShown }" @keydown.esc="open = false">
     <div class="sf-drawer-veil" @click="open = false" />
     <aside ref="panel" class="sf-drawer-panel" role="dialog" aria-modal="true" :aria-label="w(titles[tab])" tabindex="-1">
+      <SfCartMore v-if="sideShown" :key="tab" side :product="tab === 'added' ? added?.IdProduct : undefined" :title="tab === 'added' ? w('Vous aimerez aussi') : undefined" />
       <header class="sf-drawer-head"><h2>{{ w(titles[tab]) }}</h2><button type="button" :aria-label="w('Fermer le panneau')" @click="open = false">✕</button></header>
       <div v-if="tab !== 'added'" class="sf-panel-tabs" role="tablist">
         <button type="button" role="tab" :aria-selected="tab === 'favorites'" @click="tab = 'favorites'">{{ w('Favoris') }}<template v-if="account.favorites.value.length"> ({{ account.favorites.value.length }})</template></button>
@@ -51,7 +62,7 @@ watch(logged, (now, before) => { if (now !== before) { load() } })   // the cart
             </div>
           </div>
           <SfFreeBar />
-          <SfCartMore :product="added?.IdProduct" :title="w('Vous aimerez aussi')" />
+          <SfCartMore v-if="belowOn" :product="added?.IdProduct" :title="w('Vous aimerez aussi')" />
         </div>
         <footer class="sf-drawer-foot">
           <a :href="orderUrl" class="sf-btn">{{ w('Finaliser ma commande') }}</a>
@@ -66,7 +77,7 @@ watch(logged, (now, before) => { if (now !== before) { load() } })   // the cart
         <SfFreeBar />
         <div class="sf-drawer-body">
           <SfCartLines v-if="cart.Lines.length" compact />
-          <SfCartMore v-if="cart.Lines.length" />
+          <SfCartMore v-if="cart.Lines.length && belowOn" />
           <div v-else class="sf-cart-none"><p>{{ w('Votre panier est vide.') }}</p></div>
           <template v-if="favs.length">
             <h3 class="sf-panel-sub">{{ w('Mes favoris') }}</h3>

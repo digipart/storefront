@@ -260,8 +260,16 @@ iframe.sf-closed-cover { top: 50%; left: 50%; width: max(100%, 177.78vh); height
 /* the countdown to the reopening (SfCountdown) */
 .sf-countdown { display: flex; flex-wrap: wrap; justify-content: center; gap: clamp(14px, 3vw, 28px); }
 .sf-countdown-cell { display: grid; justify-items: center; line-height: 1; }
-.sf-countdown-cell b { font-size: var(--cd, 36px); font-weight: 700; font-variant-numeric: tabular-nums; }
+.sf-countdown-cell b { font-size: var(--cd, 36px); font-weight: var(--cd-weight, 700); font-variant-numeric: tabular-nums; }
 .sf-countdown-cell small { margin-top: 6px; font-size: 10px; letter-spacing: .12em; text-transform: uppercase; opacity: .75; }
+.sf-countdown.has-separators { gap: clamp(8px, 1.6vw, 16px); align-items: flex-start; }
+.sf-countdown-sep { font-size: var(--cd, 36px); line-height: 1; opacity: .8; }
+.sf-cd-band { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 12px var(--cd-gap, 48px); color: inherit; text-decoration: none; }
+.sf-cd-band.is-left { justify-content: flex-start; text-align: left; } .sf-cd-band.is-right { justify-content: flex-end; text-align: right; } .sf-cd-band.is-center { text-align: center; }
+.sf-cd-band.is-stacked { flex-direction: column; gap: 12px; }
+.sf-cd-band.is-stacked.is-left { align-items: flex-start; } .sf-cd-band.is-stacked.is-right { align-items: flex-end; }
+.sf-cd-title { letter-spacing: .02em; }
+@media (max-width: 767px) { .sf-cd-band { flex-direction: column; gap: 10px; } }
 /* « Message de fermeture »: the page of « État du site » as a section of the builder */
 .sf-band.has-closed-cover { position: relative; overflow: hidden; }
 .sf-band.has-closed-cover > .sf-wrap { position: relative; }
@@ -538,6 +546,15 @@ iframe.sf-closed-cover { top: 50%; left: 50%; width: max(100%, 177.78vh); height
 .sf-more-card a { color: inherit; text-decoration: none; }
 .sf-more-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-transform: uppercase; min-height: 2.6em; }
 .sf-more-card .sf-btn { margin-top: auto; padding: 9px 6px; font-size: 11px; text-align: center; white-space: nowrap; }
+/* the products that go with the cart in a panel on the left of the cart (theme setting « Dans un panneau à gauche », a computer only): one under the other, the photo beside the name */
+.sf-more.is-side { position: absolute; top: 0; bottom: 0; right: 100%; width: 360px; margin: 0; padding: 28px 24px; border-top: 0; border-right: 1px solid var(--t-line, #e6e6e6); background: var(--t-bg, #fff); color: var(--t-text, #1e2129); overflow-y: auto; box-shadow: -10px 0 40px rgba(0, 0, 0, .18); }
+.sf-drawer.has-side .sf-drawer-panel { box-shadow: none; }
+.sf-more.is-side h3 { margin: 0 0 20px; font-size: 20px; }
+.sf-more.is-side .sf-more-row { flex-direction: column; gap: 20px; overflow: visible; padding: 0; }
+.sf-more.is-side .sf-more-card { flex: 0 0 auto; display: grid; grid-template-columns: 88px minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 8px 16px; font-size: 13px; }
+.sf-more.is-side .sf-more-card .sf-line-pic { grid-row: 1 / 3; }
+.sf-more.is-side .sf-more-name { min-height: 0; }
+.sf-more.is-side .sf-more-card .sf-btn { justify-self: start; align-self: end; margin-top: 0; padding: 8px 14px; }
 .sf-acc-addresses { list-style: none; margin: 0 0 8px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
 .sf-acc-addresses li { display: flex; flex-direction: column; gap: 3px; padding: 18px; border: 1px solid var(--t-line, #e0e0e0); font-size: 14px; overflow-wrap: anywhere; }
 .sf-acc-addresses .sf-co-actions { margin-top: 10px; gap: 14px; }
@@ -1121,6 +1138,14 @@ a.sf-reassure-item:hover b { text-decoration: underline; }
 .sf-announce.is-up .sf-announce-item { transform: translateY(100%); } .sf-announce.is-up .sf-announce-item.is-before { transform: translateY(-100%); }
 .sf-announce.is-slide .sf-announce-item.is-on, .sf-announce.is-up .sf-announce-item.is-on { transform: none; }
 @media (prefers-reduced-motion: reduce) { .sf-announce-item { transition: none; } }
+/* « Bandeau continu »: the run holds two equal halves and moves by one half, endlessly; paused under the pointer, still for visitors who asked for less motion */
+.sf-announce-band { flex: 1 1 auto; min-width: 0; overflow: hidden; }
+.sf-announce-run { display: inline-flex; gap: var(--mq-gap, 96px); padding-right: var(--mq-gap, 96px); white-space: nowrap; animation: sf-announce-mq var(--mq-time, 30s) linear infinite; will-change: transform; }
+.sf-announce-band.is-right .sf-announce-run { animation-direction: reverse; }
+.sf-announce-band.is-paused .sf-announce-run { animation-play-state: paused; }
+.sf-announce-mq { flex: 0 0 auto; color: inherit; }
+@keyframes sf-announce-mq { to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) { .sf-announce-run { animation: none; } }
 .sf-announce-arrow, .sf-announce-close { flex: 0 0 auto; padding: 0 6px; border: 0; background: none; color: inherit; font: inherit; font-size: 1.2em; line-height: 1; cursor: pointer; opacity: .8; }
 .sf-announce-arrow:hover, .sf-announce-close:hover { opacity: 1; } .sf-announce-close { font-size: .9em; }
 /* « Donner mon avis »: the same light line as « Disponibilité en boutique » and the heart */
@@ -1307,6 +1332,9 @@ header.sf-over.is-solid, header.sf-over:hover, header.sf-over:focus-within { bac
   .sf-gallery-wrap.is-hug.is-fit-screen:is(.is-thumbs-left, .is-thumbs-right) { justify-content: var(--gjust, flex-start); }
   .sf-gallery-wrap.is-hug.is-fit-screen:is(.is-thumbs-left, .is-thumbs-right) .sf-gallery.is-slider { margin: 0; }
   .sf-gallery-wrap.is-hug.is-fit-screen .sf-gallery.is-slider :is(img, .sf-gallery-film) { height: 100%; }
+  /* « Photo entière » scrolled vertically beside its thumbnails: the frame, held to the window's height, takes the photo's width (theme format) and stands in the middle with its thumbnails */
+  .sf-gallery-wrap.is-whole.is-scroll-down:not(.is-fit-screen):is(.is-thumbs-left, .is-thumbs-right) { justify-content: center; }
+  .sf-gallery-wrap.is-whole.is-scroll-down:not(.is-fit-screen):is(.is-thumbs-left, .is-thumbs-right) .sf-gallery.is-slider { flex: 0 1 auto; width: min(100%, calc((100svh - var(--sf-head, 0px)) * var(--gpart, 1) * (var(--t-card-ratio, 3 / 4)))); }
 }
 /* The photo viewer fills the window: the photo covers it from edge to edge (on a computer it moves up and down with the pointer: --zy, SfZoom.vue), the small pictures and the cross lie over it */
 .sf-zoom { background: #111; }
@@ -1342,6 +1370,10 @@ html.sf-builder-drag, html.sf-builder-drag * { cursor: grabbing !important; user
 /* the bag in the photo viewer, beside its cross */
 .sf-zoom-bag { position: absolute; top: calc(16px + env(safe-area-inset-top, 0px)); right: 68px; z-index: 2; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 0; background: none; color: #fff; mix-blend-mode: difference; cursor: pointer; }
 .sf-zoom-count { position: absolute; top: 4px; right: 2px; min-width: 16px; padding: 0 4px; font: 600 11px/16px system-ui, sans-serif; text-align: center; }
+/* the product video in the viewer: it covers the window like the photos; a Vimeo film is cut to the window from its 16 / 9 frame */
+.sf-zoom-film { display: block; width: 100%; height: 100%; object-fit: cover; background: #111; }
+.sf-zoom-film.is-vimeo { position: relative; overflow: hidden; } .sf-zoom-film.is-vimeo iframe { position: absolute; top: 50%; left: 50%; width: max(100%, 177.78vh); height: max(100%, 56.25vw); border: 0; transform: translate(-50%, -50%); pointer-events: none; }
+.sf-zoom-thumbs button.is-film { position: relative; }
 /* the header over the photo of a product page: no ground, no logo, until the page is scrolled or the header pointed at */
 header.sf-over.is-bare:not(.is-solid):not(:hover):not(:focus-within) .sf-logo { visibility: hidden; }
 header.sf-over.is-bare:not(.is-solid):not(:hover):not(:focus-within), header.sf-over.is-bare:not(.is-solid):not(:hover):not(:focus-within) .sf-s-main-header { color: var(--t-text, #1e2129); }
