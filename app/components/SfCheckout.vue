@@ -132,6 +132,7 @@ const giftCards = computed(() => gift.value?.Cards || [])
 const leftToPay = computed(() => giftCards.value.length ? Number(gift.value.ToPay) : Number(state.value?.Cart?.ToPay || 0))
 const giftForm = reactive({ CardNumber: '', Pin: '' })
 const giftOpen = ref(false)
+const giftPinShown = ref(false)
 const giftBusy = ref(false)
 const giftError = ref('')
 async function giftCall(body: Record<string, unknown>) {
@@ -410,10 +411,12 @@ onMounted(async () => { await load(); await backFromAlma() })
                 <span class="sf-co-gift-side"><strong>−{{ money(card.Used, total.Currency, lang) }}</strong><button type="button" class="sf-link" :disabled="giftBusy || paying || locked(3)" @click="removeGift(card.Id)">{{ w('Retirer') }}</button></span></li>
             </ul>
             <button v-if="!giftOpen" type="button" class="sf-link" :disabled="locked(3)" :aria-expanded="false" @click="giftOpen = true">{{ w(giftCards.length ? 'Ajouter une autre carte cadeau' : 'Payer avec une carte cadeau') }}</button>
-            <form v-else class="sf-co-gift-form" @submit.prevent="addGift">
-              <label>{{ w('Numéro de la carte cadeau') }}<input v-model="giftForm.CardNumber" type="text" maxlength="48" autocomplete="off" autocapitalize="characters" spellcheck="false" required></label>
-              <label>{{ w('Code PIN') }}<input v-model="giftForm.Pin" type="password" inputmode="numeric" maxlength="12" autocomplete="off" required></label>
-              <div class="sf-co-actions"><button type="submit" class="sf-btn is-outline" :disabled="giftBusy">{{ w('Appliquer') }}</button><button type="button" class="sf-link" @click="giftOpen = false; giftError = ''">{{ w('Annuler') }}</button></div>
+            <!-- no password field: the PIN is a text hidden by the style, so that password managers never put an e-mail and a password here -->
+            <form v-else class="sf-co-gift-form" autocomplete="off" @submit.prevent="addGift">
+              <label class="sf-co-gift-number">{{ w('Numéro de la carte cadeau') }}<span class="sf-co-gift-pinbox"><input v-model="giftForm.CardNumber" name="gift-card-number" type="text" maxlength="48" autocomplete="off" autocapitalize="characters" spellcheck="false" data-lpignore="true" data-1p-ignore data-bwignore data-form-type="other" required></span></label>
+              <label class="sf-co-gift-pin">{{ w('Code PIN') }}<span class="sf-co-gift-pinbox"><input v-model="giftForm.Pin" name="gift-card-pin" type="text" inputmode="numeric" maxlength="12" autocomplete="off" spellcheck="false" :class="{ 'is-hidden': !giftPinShown }" data-lpignore="true" data-1p-ignore data-bwignore data-form-type="other" required><button type="button" class="sf-co-gift-eye" :aria-pressed="giftPinShown" @click="giftPinShown = !giftPinShown">{{ w(giftPinShown ? 'Masquer' : 'Afficher') }}</button></span></label>
+              <button type="submit" class="sf-btn sf-co-gift-apply" :disabled="giftBusy || !giftForm.CardNumber.trim() || !giftForm.Pin.trim()">{{ w('Appliquer') }}</button>
+              <button type="button" class="sf-link sf-co-gift-cancel" @click="giftOpen = false; giftError = ''">{{ w('Annuler') }}</button>
             </form>
             <p v-if="giftError" class="sf-cart-error" role="alert">{{ w(giftError) }}</p>
             <p v-if="giftCards.length && !free" class="sf-total-note">{{ w('Reste à payer : {a}', { a: money(leftToPay, total.Currency, lang) }) }}</p>

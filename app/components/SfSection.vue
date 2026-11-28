@@ -553,7 +553,7 @@ onBeforeUnmount(() => { if (typeof window !== 'undefined') { keepList(); window.
         <SfGallery :images="product.Images" :sets="product.ImageSets" :video="product.Video" :name="product.Name" :layout="s.GalleryLayout" :per-view="Number(s.GalleryPerView) || 2" :arrows="s" :thumbs="s.GalleryThumbs" :fit="s.GalleryFit" :scroll="s.GalleryScroll" @zoom="zoomAt = $event"><SfTryOnButton :product="product" /></SfGallery>
         <!-- the column is as tall as the photos; inside it the blocks follow the scroll (when the shop asked) and stop where the section ends, before the next one -->
         <div class="sf-info-col" :class="{ 'is-sticky': s.InfoSticky !== false, 'is-center': s.InfoY === 'center' }"><div ref="infoBox" class="sf-info" :style="info"><SfBlocks :blocks="blocks" /></div></div>
-        <LazySfZoom v-if="zoomAt >= 0" :images="product.Images" :video="product.Video" :start="zoomAt" :name="product.Name" @close="zoomAt = -1" />
+        <LazySfZoom v-if="zoomAt >= 0" :images="product.Images" :video="product.Video" :change="s.ZoomChange" :start="zoomAt" :name="product.Name" @close="zoomAt = -1" />
       </div>
 
       <!-- a content page of the shop: its title and its text, written in the Pages tab of Digipart -->

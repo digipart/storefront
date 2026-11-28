@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The photos of a product full screen: each photo fills the whole window (it is cut to its width, never shown small on an empty ground) and, on a computer, moves up and down with the pointer so
 // that all of it can be seen; swipe from one to the next, pinch (or double tap, or the wheel) to zoom into one, drag to move inside it; the small pictures, laid over the photo, jump to a photo.
-const props = defineProps<{ images: string[], start: number, name: string, video?: { Type: string, Src: string, MimeType: string, Cover: boolean } | null }>()
+const props = defineProps<{ images: string[], start: number, name: string, video?: { Type: string, Src: string, MimeType: string, Cover: boolean } | null, change?: string }>()
 // the photos and the video in the order of the product page (SfGallery.vue): the video plays here too, it is never zoomed
 type Slide = { kind: 'img' | 'file' | 'vimeo', src: string, i: number }
 const slides = computed<Slide[]>(() => {
@@ -33,10 +33,22 @@ function clamp() {
   view.x = Math.max(-maxX, Math.min(maxX, view.x)); view.y = Math.max(-maxY, Math.min(maxY, view.y))
 }
 function zoomTo(scale: number) { if (onFilm.value) { return } view.scale = Math.max(1, Math.min(4, scale)); if (!zoomed.value) { reset() } else { clamp() } }
+// a thumbnail, an arrow or a key: the photo fades into the next one (section setting « Photo agrandie : passage à la suivante »), or slides to it; a finger always slides
+const fading = ref(false)
+let fadeTimer: ReturnType<typeof setTimeout> | null = null
 function go(to: number, smooth = true) {
-  index.value = Math.max(0, Math.min(slides.value.length - 1, to)); reset()
+  const next = Math.max(0, Math.min(slides.value.length - 1, to))
   const box = track.value
-  if (box) { box.scrollTo({ left: index.value * box.clientWidth, behavior: smooth ? 'smooth' : 'auto' }) }
+  const jump = () => { index.value = next; reset(); if (box) { box.scrollTo({ left: next * box.clientWidth, behavior: 'auto' }) } }
+  if (!smooth || next === index.value || !box) { jump(); return }
+  if (props.change !== 'slide' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (fadeTimer) { clearTimeout(fadeTimer) }
+    fading.value = true
+    fadeTimer = setTimeout(() => { jump(); requestAnimationFrame(() => { fading.value = false }) }, 180)
+    return
+  }
+  index.value = next; reset()
+  box.scrollTo({ left: next * box.clientWidth, behavior: 'smooth' })
 }
 function onScroll() { const box = track.value; if (box && !zoomed.value) { const now = Math.round(box.scrollLeft / box.clientWidth); if (now !== index.value) { index.value = now } } }
 function down(event: PointerEvent) {
@@ -67,7 +79,7 @@ function key(event: KeyboardEvent) {
   if (event.key === 'ArrowLeft') { go(index.value - 1) }
 }
 onMounted(() => { document.documentElement.style.overflow = 'hidden'; nextTick(() => { go(props.start, false); root.value?.focus() }) })
-onBeforeUnmount(() => { document.documentElement.style.overflow = '' })
+onBeforeUnmount(() => { document.documentElement.style.overflow = ''; if (fadeTimer) { clearTimeout(fadeTimer) } })
 </script>
 
 <template>
@@ -79,7 +91,7 @@ onBeforeUnmount(() => { document.documentElement.style.overflow = '' })
       <div v-if="slides.length > 1" class="sf-zoom-thumbs">
         <button v-for="(item, n) in slides" :key="item.kind + item.src" type="button" :class="{ 'is-on': n === index, 'is-film': item.kind !== 'img' }" :aria-label="item.kind === 'img' ? w('Photo {a} sur {b}', { a: item.i + 1, b: images.length }) : w('Vidéo du produit')" :aria-current="n === index ? 'true' : undefined" @click="go(n)"><img v-if="item.kind === 'img' || images.length" :src="item.kind === 'img' ? item.src : images[0]" alt="" loading="lazy"><span v-if="item.kind !== 'img'" class="sf-gallery-play" aria-hidden="true">▶</span></button>
       </div>
-      <div ref="track" class="sf-zoom-track" :class="{ 'is-zoomed': zoomed }" @scroll.passive="onScroll" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="up" @wheel="wheel" @mousemove="follow">
+      <div ref="track" class="sf-zoom-track" :class="{ 'is-zoomed': zoomed, 'is-fading': fading }" @scroll.passive="onScroll" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="up" @wheel="wheel" @mousemove="follow">
         <div v-for="(item, n) in slides" :key="item.kind + item.src" class="sf-zoom-slide">
           <video v-if="item.kind === 'file'" class="sf-zoom-film" muted loop playsinline autoplay :aria-label="w('Vidéo du produit')"><source :src="item.src" :type="video?.MimeType || 'video/mp4'"></video>
           <span v-else-if="item.kind === 'vimeo'" class="sf-zoom-film is-vimeo"><iframe :src="item.src" :title="w('Vidéo du produit')" allow="autoplay; fullscreen; picture-in-picture" /></span>
