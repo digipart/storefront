@@ -17,7 +17,12 @@ const slides = computed<Slide[]>(() => {
 const sizes = computed(() => '(max-width: 767px) 100vw, ' + (layout.value === 'grid' || (layout.value === 'carousel' && per.value > 1) ? Math.round(64 / (layout.value === 'carousel' ? per.value : 2)) : 64) + 'vw')
 const emit = defineEmits<{ zoom: [index: number] }>()   // the place in the photos and the video, as the viewer lists them
 const w = useWords()
-const layout = computed(() => (['grid', 'stack', 'carousel', 'slider'].includes(String(props.layout)) ? String(props.layout) : 'grid'))
+const layout = computed(() => (['grid', 'stack', 'carousel', 'slider', 'flow'].includes(String(props.layout)) ? String(props.layout) : 'grid'))
+// « Photos entières à la suite »: on a computer each photo has its own height, one under the other; the page scrolls, the thumbnails stay beside them
+const flow = computed(() => layout.value === 'flow')
+const withThumbs = computed(() => layout.value === 'slider' || flow.value)
+// a phone has its own presentation (« Présentation des photos » of the phone): swiped one by one (default), one under the other, or a grid of two
+const phoneLayout = computed(() => (['stack', 'grid'].includes(String(props.arrows?.GalleryLayoutMobile)) ? String(props.arrows.GalleryLayoutMobile) : 'swipe'))
 const per = computed(() => Math.max(1, Math.min(3, Number(props.perView) || 2)))
 const track = ref<HTMLElement | null>(null)
 const at = ref(0), atEnd = ref(false)
@@ -25,7 +30,7 @@ const scrolls = computed(() => layout.value === 'carousel' || layout.value === '
 // how the shop set the photo and its small ones (site builder, section Produit; `arrows` carries every setting of the section): where the small photos are and how they are centred, how a
 // photo fills its frame (what is kept when it is cropped, or the whole photo), how tall the photo is on a phone and on a computer
 const look = computed(() => props.arrows || {})
-const thumbsAt = computed(() => (['left', 'right', 'inside', 'inside_right', 'none'].includes(String(props.thumbs)) ? String(props.thumbs) : 'below'))
+const thumbsAt = computed(() => (flow.value ? (props.thumbs === 'right' || props.thumbs === 'inside_right' ? 'right' : props.thumbs === 'none' ? 'none' : 'left') : ['left', 'right', 'inside', 'inside_right', 'none'].includes(String(props.thumbs)) ? String(props.thumbs) : 'below'))
 // on a phone the small photos are under the photo, or none (« Comme sur ordinateur » follows the computer's choice)
 const thumbsPhone = computed(() => (look.value.GalleryThumbsMobile === 'below' || look.value.GalleryThumbsMobile === 'none' ? String(look.value.GalleryThumbsMobile) : (thumbsAt.value === 'none' ? 'none' : 'below')))
 // how the photo fills its frame on a phone: its own choice, else the computer's (« Photo entière »: the photo keeps its own shape, the phone height is then a most)
@@ -46,7 +51,9 @@ const thumbLook = computed(() => {
   const size = Math.max(0, Math.min(160, Number(look.value.GalleryThumbSize) || 0)), gap = Number(look.value.GalleryThumbGap)
   // under the photo the untouched defaults (44, 16) keep what the site drew before these settings: 64 and 8
   const beside = ['left', 'right', 'inside', 'inside_right'].includes(thumbsAt.value)
-  return { ...(size >= 24 && (beside || size !== 44) ? { '--gts': size + 'px' } : {}), ...(Number.isFinite(gap) && look.value.GalleryThumbGap !== undefined && look.value.GalleryThumbGap !== '' && (beside || gap !== 16) ? { '--gtg': Math.max(0, Math.min(120, gap)) + 'px' } : {}) }
+  const spacing = Number(look.value.GalleryThumbSpacing), phone = Number(look.value.GalleryThumbSizeMobile)
+  return { ...(look.value.GalleryThumbSpacing !== undefined && look.value.GalleryThumbSpacing !== '' && Number.isFinite(spacing) ? { '--gtsp': Math.max(0, Math.min(40, spacing)) + 'px' } : {}), ...(phone >= 24 ? { '--gtsm': Math.min(120, phone) + 'px' } : {}), ...(flow.value ? { '--gflow': Math.max(0, Math.min(40, Number(look.value.GalleryFlowGap) || 0)) + 'px' } : {}),
+    ...(size >= 24 && (beside || size !== 44) ? { '--gts': size + 'px' } : {}), ...(Number.isFinite(gap) && look.value.GalleryThumbGap !== undefined && look.value.GalleryThumbGap !== '' && (beside || gap !== 16) ? { '--gtg': Math.max(0, Math.min(120, gap)) + 'px' } : {}) }
 })
 const frame = computed(() => {
   const mobile = Math.max(0, Math.min(100, Number(look.value.GalleryHeightMobile) || 0)), part = Math.max(50, Math.min(100, Number(look.value.GalleryScreenPart) || 100))
@@ -54,17 +61,29 @@ const frame = computed(() => {
 })
 const down = (box: HTMLElement) => box.scrollHeight > box.clientHeight + 4 && box.scrollWidth <= box.clientWidth + 4   // the photos are stacked in the frame (scroll = down, on a computer)
 function watch() { const box = track.value; if (!box) { return } if (down(box)) { at.value = Math.round(box.scrollTop / Math.max(1, box.clientHeight)); atEnd.value = box.scrollTop + box.clientHeight >= box.scrollHeight - 4; return } const step = box.firstElementChild ? (box.firstElementChild as HTMLElement).offsetWidth : box.clientWidth; at.value = Math.round(box.scrollLeft / Math.max(1, step)); atEnd.value = box.scrollLeft + box.clientWidth >= box.scrollWidth - 4 }
-function go(to: number) { const box = track.value; const item = box?.children[Math.max(0, Math.min(slides.value.length - 1, to))] as HTMLElement | undefined; if (box && item) { box.scrollTo(down(box) ? { top: item.offsetTop - box.offsetTop, behavior: 'smooth' } : { left: item.offsetLeft - box.offsetLeft, behavior: 'smooth' }) } }
+// on a computer the photos of « flow » follow one another in the page: the thumbnail seen is the photo at the top of the window, a thumbnail scrolls the page to its photo
+const flowDesk = () => flow.value && typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches
+function flowWatch() {
+  if (!flowDesk() || !track.value) { return }
+  const line = window.innerHeight * 0.35, items = [...track.value.children] as HTMLElement[]
+  let now = 0
+  items.forEach((item, i) => { if (item.getBoundingClientRect().top <= line) { now = i } })
+  at.value = now
+}
+function go(to: number) {
+  if (flowDesk()) { const item = track.value?.children[Math.max(0, Math.min(slides.value.length - 1, to))] as HTMLElement | undefined; if (item) { const head = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sf-head')) || 0; window.scrollTo({ top: item.getBoundingClientRect().top + window.scrollY - head - 16, behavior: 'smooth' }) } return }
+  const box = track.value; const item = box?.children[Math.max(0, Math.min(slides.value.length - 1, to))] as HTMLElement | undefined; if (box && item) { box.scrollTo(down(box) ? { top: item.offsetTop - box.offsetTop, behavior: 'smooth' } : { left: item.offsetLeft - box.offsetLeft, behavior: 'smooth' }) } }
 // a video file plays only while it is seen (no data spent on a film under the fold)
 let seen: IntersectionObserver | null = null
 onMounted(() => {
   watch()
+  if (flow.value) { window.addEventListener('scroll', flowWatch, { passive: true }); flowWatch() }
   const films = track.value?.querySelectorAll('video') || []
   if (!films.length || typeof IntersectionObserver === 'undefined') { return }
   seen = new IntersectionObserver(entries => entries.forEach((e) => { const film = e.target as HTMLVideoElement; if (e.isIntersecting) { film.play().catch(() => {}) } else { film.pause() } }), { threshold: 0.3 })
   films.forEach(f => seen!.observe(f))
 })
-onBeforeUnmount(() => seen?.disconnect())
+onBeforeUnmount(() => { seen?.disconnect(); window.removeEventListener('scroll', flowWatch) })
 // the arrows of the carousel as the shop drew them (site builder, section Produit, group « Flèches du carrousel »): shape, size, place, colours, border; by default a white circle with a dark line
 const rgba = (hex: string, alpha: number) => { let h = String(hex || '#ffffff').replace('#', ''); if (h.length === 3) { h = h.split('').map(c => c + c).join('') } const n = parseInt(h, 16) || 0; return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})` }
 const arrow = (next: boolean) => {
@@ -78,7 +97,7 @@ const arrow = (next: boolean) => {
 </script>
 
 <template>
-  <div class="sf-gallery-wrap" :class="['is-' + layout, 'is-ta-' + thumbsAlign, 'is-mfit-' + phoneFit, { 'has-hover-arrows': arrows?.ArrowHover, 'is-thumbs-left': layout === 'slider' && thumbsAt === 'left', 'is-thumbs-right': layout === 'slider' && thumbsAt === 'right', 'is-thumbs-inside': layout === 'slider' && (thumbsAt === 'inside' || thumbsAt === 'inside_right'), 'is-thumbs-end': thumbsAt === 'inside_right', 'is-fit-screen': layout === 'slider' && fit === 'screen', 'is-hug': hugging, 'is-whole': look.GalleryCrop === 'contain', 'is-scroll-down': layout === 'slider' && scroll === 'down', 'has-mh': Number(look.GalleryHeightMobile) > 0 }]" :style="frame">
+  <div class="sf-gallery-wrap" :class="['is-' + layout, 'is-ta-' + thumbsAlign, 'is-mfit-' + phoneFit, { 'has-hover-arrows': arrows?.ArrowHover, 'is-thumbs-left': withThumbs && thumbsAt === 'left', 'is-thumbs-right': withThumbs && thumbsAt === 'right', 'is-flow': flow, 'is-m-stack': phoneLayout === 'stack', 'is-m-grid': phoneLayout === 'grid', 'is-thumbs-inside': layout === 'slider' && (thumbsAt === 'inside' || thumbsAt === 'inside_right'), 'is-thumbs-end': thumbsAt === 'inside_right', 'is-fit-screen': layout === 'slider' && fit === 'screen', 'is-hug': hugging, 'is-whole': look.GalleryCrop === 'contain', 'is-scroll-down': layout === 'slider' && scroll === 'down', 'has-mh': Number(look.GalleryHeightMobile) > 0 }]" :style="frame">
     <div ref="track" class="sf-gallery" :class="'is-' + layout" @scroll.passive="watch">
       <template v-if="slides.length"><template v-for="(item, n) in slides" :key="item.kind + item.src">
         <video v-if="item.kind === 'file'" class="sf-gallery-film" muted loop playsinline :autoplay="n === 0" :preload="n === 0 ? 'auto' : 'metadata'" :aria-label="w('Vidéo du produit')" @click="emit('zoom', n)"><source :src="item.src" :type="video?.MimeType || 'video/mp4'"></video>
@@ -91,7 +110,7 @@ const arrow = (next: boolean) => {
       <button v-if="at > 0" type="button" class="sf-gallery-nav is-prev" :style="arrow(false)" :aria-label="w('Photo précédente')" @click="go(at - 1)">‹</button>
       <button v-if="!atEnd" type="button" class="sf-gallery-nav is-next" :style="arrow(true)" :aria-label="w('Photo suivante')" @click="go(at + 1)">›</button>
     </template>
-    <div v-if="layout === 'slider' && slides.length > 1 && (thumbsAt !== 'none' || thumbsPhone !== 'none')" class="sf-gallery-thumbs" :class="{ 'is-no-desk': thumbsAt === 'none', 'is-no-phone': thumbsPhone === 'none' }">
+    <div v-if="withThumbs && slides.length > 1 && (thumbsAt !== 'none' || thumbsPhone !== 'none')" class="sf-gallery-thumbs" :class="{ 'is-no-desk': thumbsAt === 'none', 'is-no-phone': thumbsPhone === 'none' }">
       <button v-for="(item, index) in slides" :key="item.kind + item.src" type="button" :class="{ 'is-on': index === at, 'is-film': item.kind !== 'img' }" :aria-label="item.kind === 'img' ? w('Photo {a} sur {b}', { a: item.i + 1, b: images.length }) : w('Vidéo du produit')" :aria-current="index === at ? 'true' : undefined" @click="go(index)"><img v-if="item.kind === 'img' || images.length" :src="item.kind === 'img' ? item.src : images[0]" alt="" loading="lazy"><span v-if="item.kind !== 'img'" class="sf-gallery-play" aria-hidden="true">▶</span></button>
     </div>
     <!-- what the page puts over the photos (the « Essayez-le » button of the virtual try-on) -->

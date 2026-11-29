@@ -203,7 +203,7 @@ a.sf-split-img { display: block; }
 .sf-gallery.is-carousel :is(img, .sf-gallery-film) { flex: 0 0 calc((100% - (var(--per, 2) - 1) * 8px) / var(--per, 2)); min-width: 0; scroll-snap-align: start; }   /* min-width: a photo is never wider than its share, whatever its own size */
 .sf-gallery-nav { position: absolute; top: 50%; z-index: 1; width: 44px; height: 44px; margin-top: -22px; border: 1px solid currentColor; border-radius: 50%; background: rgba(255, 255, 255, .85); color: #1e2129; font-size: 24px; line-height: 1; cursor: pointer; }
 .sf-gallery-nav.is-prev { left: 16px; } .sf-gallery-nav.is-next { right: 16px; }
-.sf-gallery-thumbs { display: flex; gap: 8px; margin-top: var(--gtg, 8px); overflow-x: auto; }
+.sf-gallery-thumbs { display: flex; gap: var(--gtsp, 8px); margin-top: var(--gtg, 8px); overflow-x: auto; }   /* --gtsp: « Espace entre les miniatures » */
 /* « Centrage des miniatures », under the photo: left, centre, right */
 .sf-gallery-wrap.is-ta-center > .sf-gallery-thumbs { justify-content: safe center; } .sf-gallery-wrap.is-ta-end > .sf-gallery-thumbs { justify-content: flex-end; }
 .sf-gallery-thumbs button { flex: 0 0 var(--gts, 64px); padding: 0; border: 0; background: none; opacity: .55; cursor: pointer; } .sf-gallery-thumbs button.is-on { opacity: 1; outline: 1.5px solid currentColor; outline-offset: 1px; }
@@ -1341,6 +1341,10 @@ header.sf-over.is-solid, header.sf-over:hover, header.sf-over:focus-within { bac
   .sf-gallery-wrap.is-hug.is-fit-screen:is(.is-thumbs-left, .is-thumbs-right) { justify-content: var(--gjust, flex-start); }
   .sf-gallery-wrap.is-hug.is-fit-screen:is(.is-thumbs-left, .is-thumbs-right) .sf-gallery.is-slider { margin: 0; }
   .sf-gallery-wrap.is-hug.is-fit-screen .sf-gallery.is-slider :is(img, .sf-gallery-film) { height: 100%; }
+  /* « Photos entières à la suite »: the photos one under the other, each as wide as its column with its own height (nothing cut); the page scrolls, the thumbnails stay beside them */
+  .sf-gallery.is-flow { display: flex; flex-direction: column; gap: var(--gflow, 0px); }
+  .sf-gallery.is-flow > img { width: 100%; height: auto; aspect-ratio: auto; object-fit: contain; }
+  .sf-gallery-wrap.is-flow > .sf-gallery-thumbs { position: sticky; top: calc(var(--sf-head, 0px) + 16px); align-self: flex-start; max-height: calc(100svh - var(--sf-head, 0px) - 32px); }
   /* « Photo entière » scrolled vertically beside its thumbnails: the frame, held to the window's height, takes the photo's width (theme format) and stands in the middle with its thumbnails */
   .sf-gallery-wrap.is-whole.is-scroll-down:not(.is-fit-screen):is(.is-thumbs-left, .is-thumbs-right) { justify-content: center; }
   .sf-gallery-wrap.is-whole.is-scroll-down:not(.is-fit-screen):is(.is-thumbs-left, .is-thumbs-right) .sf-gallery.is-slider { flex: 0 1 auto; width: min(100%, calc((100svh - var(--sf-head, 0px)) * var(--gpart, 1) * (var(--t-card-ratio, 3 / 4)))); }
@@ -1516,7 +1520,15 @@ header.sf-over.is-bare:not(.is-solid):not(:hover):not(:focus-within) .sf-s-annou
 }
 
 @media (min-width: 768px) { .sf-gallery-thumbs.is-no-desk { display: none; } }
-@media (max-width: 767px) { .sf-gallery-thumbs.is-no-phone { display: none; } }   /* small photos chosen per screen */
+@media (max-width: 767px) { .sf-gallery-thumbs.is-no-phone { display: none; } }
+@media (max-width: 767px) { .sf-gallery-thumbs button { flex: 0 0 var(--gtsm, 64px); } }
+/* the phone's own presentation: one under the other, or a grid of two (no thumbnails, no arrows: the page scrolls) */
+@media (max-width: 767px) {
+  .sf-gallery-wrap:is(.is-m-stack, .is-m-grid) .sf-gallery { display: flex; flex-direction: column; gap: 8px; overflow: visible; scroll-snap-type: none; }
+  .sf-gallery-wrap.is-m-grid .sf-gallery { display: grid; grid-template-columns: 1fr 1fr; }
+  .sf-gallery-wrap:is(.is-m-stack, .is-m-grid) .sf-gallery :is(img, .sf-gallery-film) { flex: none; width: 100%; height: auto; }
+  .sf-gallery-wrap:is(.is-m-stack, .is-m-grid) :is(.sf-gallery-thumbs, .sf-gallery-nav) { display: none; }
+}   /* a phone has its own thumbnail width (« Largeur des miniatures » of the phone), 64 px when not set */   /* small photos chosen per screen */
 
 /* the bar of a preview (SfPreviewBar.vue): the theme, the language, Digipart, and the panel « Performance » that slides out of it */
 .sf-pbar { --pb-bg: #14161b; --pb-panel: #1b1e26; --pb-line: rgba(255, 255, 255, .1); --pb-soft: rgba(255, 255, 255, .12); --pb-mute: rgba(255, 255, 255, .62); --pb-blue: #5aa9ff; --pb-mid: #f5b041; --pb-bad: #ff6b6b;
