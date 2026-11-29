@@ -4,7 +4,7 @@ const props = defineProps<{ at: string, size?: number, lang?: string, weight?: s
 const emit = defineEmits<{ over: [] }>()
 const now = ref(0)
 let timer: ReturnType<typeof setInterval> | undefined
-const left = computed(() => Math.max(0, Math.floor((Date.parse(props.at) - now.value) / 1000)))
+const left = computed(() => { const end = Date.parse(props.at); return Number.isNaN(end) ? 0 : Math.max(0, Math.floor((end - now.value) / 1000)) })
 const tick = () => { now.value = Date.now(); if (left.value === 0) { clearInterval(timer); emit('over') } }
 onMounted(() => { tick(); if (left.value > 0) { timer = setInterval(tick, 1000) } })
 onBeforeUnmount(() => clearInterval(timer))

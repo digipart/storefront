@@ -75,7 +75,7 @@ const loyaltyOpen = ref(false)
 const steps = computed(() => String(t.value.Steps || '').split('\n').map(x => x.trim()).filter(Boolean))
 // the reassurance lines: up to four, each an icon, a title, a text and maybe a link
 const reassurance = computed(() => [1, 2, 3, 4].map(n => ({ n, icon: s.value['Icon' + n], title: t.value['Title' + n], text: t.value['Text' + n], url: s.value['Url' + n] })).filter(x => x.title))
-const guideOpen = ref(false), storesOpen = ref(false), reviewOpen = ref(false), alertOpen = ref(false), pageOpen = ref(false), descOpen = ref(false)
+const guideOpen = ref(false), storesOpen = ref(false), reviewOpen = ref(false), reviewSent = ref(false), alertOpen = ref(false), pageOpen = ref(false), descOpen = ref(false)
 // « Retour »: the page the visitor came from (the list they were looking at), else the home page
 const goBack = () => { if (window.history.length > 1) { window.history.back() } else { window.location.href = site.value?.Route?.Prefix || '/' } }
 // « M'avertir du retour en stock » when nothing is left (the sold-out sizes it can be asked for)
@@ -284,8 +284,9 @@ const stars = (n: number) => '★'.repeat(Math.round(n)) + '☆'.repeat(5 - Math
       <summary>{{ w('Avis clients') }}<template v-if="extra?.Reviews?.Total > 0"> <span class="sf-stars" :aria-label="extra.Reviews.Average + ' / 5'">{{ stars(extra.Reviews.Average) }}</span> <small>{{ extra.Reviews.Average }} ({{ extra.Reviews.Total }})</small></template></summary>
       <p v-if="!(extra?.Reviews?.Total > 0)" class="sf-muted">{{ w('Aucun avis pour le moment.') }}</p>
       <div class="sf-review-give">
-        <LazySfReviewForm v-if="reviewOpen" :product="product" @close="reviewOpen = false" />
-        <button v-else type="button" class="sf-btn is-outline sf-review-btn" @click="customer && !customer.Guest ? (reviewOpen = true) : showPanel('account')"><span aria-hidden="true">★</span> {{ w('Donner mon avis') }}</button>
+        <button type="button" class="sf-btn is-outline sf-review-btn" @click="customer && !customer.Guest ? (reviewOpen = true) : showPanel('account')"><span aria-hidden="true">★</span> {{ w('Donner mon avis') }}</button>
+        <LazySfReviewDrawer v-if="reviewOpen" :product="product" @close="reviewOpen = false" @sent="reviewSent = true" />
+        <p v-if="reviewSent" class="sf-form-done" role="status">{{ w('Merci ! Votre avis sera publié après validation par la boutique.') }}</p>
       </div>
       <ul v-if="extra?.Reviews?.Items?.length" class="sf-review-list">
         <li v-for="(r, i) in extra.Reviews.Items" :key="i">

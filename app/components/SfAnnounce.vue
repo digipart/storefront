@@ -5,7 +5,16 @@
 const props = defineProps<{ blocks: any[], settings: any }>()
 const w = useWords()
 const s = computed(() => props.settings || {})
-const list = computed(() => (props.blocks || []).filter((b: any) => b.Texts?.Text))
+const site = inject<Ref<any>>('sfSite', ref(null))
+// a countdown whose date has passed leaves the bar (or shows its own text); a preview keeps it to be seen
+const ended = ref<string[]>([])
+const isTimer = (b: any) => b.Type === 'notice_countdown'
+const running = (b: any) => { const end = Date.parse(String(b.Settings?.EndAt || '')); return !Number.isNaN(end) && end > Date.now() && !ended.value.includes(String(b.Id)) }
+const list = computed(() => (props.blocks || []).filter((b: any) => {
+  if (!isTimer(b)) { return !!b.Texts?.Text }
+  return !!site.value?.Preview || running(b) || (b.Settings?.WhenOver === 'text' && !!b.Texts?.OverText)
+}))
+const showsTimer = (b: any) => isTimer(b) && (running(b) || (!!site.value?.Preview && b.Settings?.WhenOver !== 'text'))
 const at = ref(0)
 const effect = computed(() => (['fade', 'slide', 'up', 'marquee'].includes(String(s.value.Effect)) ? String(s.value.Effect) : 'fade'))
 const marquee = computed(() => effect.value === 'marquee')
@@ -43,12 +52,12 @@ function close() { closed.value = true; try { sessionStorage.setItem('sf-announc
     <div v-if="marquee" ref="band" class="sf-announce-band" :class="{ 'is-right': s.Direction === 'right', 'is-paused': hover && s.PauseHover !== false }" :style="{ '--mq-gap': Math.max(16, Math.min(240, Number(s.MarqueeGap) || 96)) + 'px', '--mq-time': seconds.toFixed(1) + 's' }">
       <div class="sf-announce-run">
         <template v-for="copy in rounds * 2" :key="copy">
-          <component :is="b.Settings?.Url ? 'a' : 'span'" v-for="b in list" :key="b.Id" :href="b.Settings?.Url || undefined" class="sf-announce-mq" :aria-hidden="copy > 1 ? 'true' : undefined" :tabindex="copy > 1 && b.Settings?.Url ? -1 : undefined">{{ b.Texts.Text }}</component>
+          <component :is="b.Settings?.Url ? 'a' : 'span'" v-for="b in list" :key="b.Id" :href="b.Settings?.Url || undefined" class="sf-announce-mq" :aria-hidden="copy > 1 ? 'true' : undefined" :tabindex="copy > 1 && b.Settings?.Url ? -1 : undefined"><span v-if="showsTimer(b)" class="sf-ann-cd" :class="{ 'is-two': b.Settings?.Lines !== 'one', 'is-bold': b.Settings?.Bold !== false }"><span>{{ b.Texts.Text }}</span><SfAnnounceTimer :at="b.Settings.EndAt" :format="b.Settings.Format" :lang="site?.Route?.LanguageIsoCode" @over="ended.push(String(b.Id))" /></span><template v-else>{{ isTimer(b) ? b.Texts.OverText : b.Texts.Text }}</template></component>
         </template>
       </div>
     </div>
     <div v-else class="sf-announce-track" aria-live="polite">
-      <component :is="b.Settings?.Url ? 'a' : 'span'" v-for="(b, i) in list" :key="b.Id" :href="b.Settings?.Url || undefined" class="sf-announce-item" :class="{ 'is-on': i === at, 'is-before': i < at }" :aria-hidden="i !== at ? 'true' : undefined" :tabindex="i !== at && b.Settings?.Url ? -1 : undefined">{{ b.Texts.Text }}</component>
+      <component :is="b.Settings?.Url ? 'a' : 'span'" v-for="(b, i) in list" :key="b.Id" :href="b.Settings?.Url || undefined" class="sf-announce-item" :class="{ 'is-on': i === at, 'is-before': i < at }" :aria-hidden="i !== at ? 'true' : undefined" :tabindex="i !== at && b.Settings?.Url ? -1 : undefined"><span v-if="showsTimer(b)" class="sf-ann-cd" :class="{ 'is-two': b.Settings?.Lines !== 'one', 'is-bold': b.Settings?.Bold !== false }"><span>{{ b.Texts.Text }}</span><SfAnnounceTimer :at="b.Settings.EndAt" :format="b.Settings.Format" :lang="site?.Route?.LanguageIsoCode" @over="ended.push(String(b.Id))" /></span><template v-else>{{ isTimer(b) ? b.Texts.OverText : b.Texts.Text }}</template></component>
     </div>
     <button v-if="s.Arrows && list.length > 1 && !marquee" type="button" class="sf-announce-arrow is-next" :aria-label="w('Annonce suivante')" @click="go(1)">›</button>
     <button v-if="s.Closable" type="button" class="sf-announce-close" :aria-label="w('Fermer')" @click="close">✕</button>

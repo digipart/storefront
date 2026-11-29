@@ -45,6 +45,7 @@ $answer = match ($argv[2]) {
     'category-thumbs.php' => $api->categoryThumbs($idMarketPlace, array_map('intval', explode(',', $text('Ids')))),
     'brand.php' => $api->brands($idMarketPlace, $language, $text('Slug')),
     'product-video.php' => (int) $text('IdProduct') > 0 ? $api->productVideo($idMarketPlace, (int) $text('IdProduct')) : $api->coverVideos($idMarketPlace),
+    'product-reviews.php' => \Digipart\Storefront\StorefrontProductReviews::read($pdo, $idMarketPlace, (int) $text('IdProduct'), explode(',', $text('Ratings')), in_array($text('Sort'), \Digipart\Storefront\StorefrontProductReviews::SORTS, true) ? $text('Sort') : 'recent', max(0, (int) $text('Offset')), $text('Limit') === '' ? 6 : max(0, min(20, (int) $text('Limit')))),
     'product-extra.php' => $api->productExtras($idMarketPlace, (int) $text('IdProduct'), (float) $text('Amount'), $language),
     'product-batch.php' => (function () use ($api, $idMarketPlace, $text) {   // as api/storefront/product-batch.php (no reserved category is checked here: development only)
         $ids = preg_match('/^\d{1,10}(,\d{1,10}){0,59}$/', $text('Ids')) === 1 ? array_values(array_unique(array_map('intval', explode(',', $text('Ids'))))) : [];

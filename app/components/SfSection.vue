@@ -163,11 +163,13 @@ const closedOn = (key: string) => s.value[key] !== false
 const closedCover = computed(() => (closed.value && closedOn('UseCover') ? closed.value.Cover || null : null))
 const closedLogo = computed(() => { const images = closed.value?.Logo?.Images || {}; const first = (Object.values(images)[0] as any[]) || []; return first[0] ? { src: first[0].Src, width: closed.value.Logo.Width } : null })
 const closedWhen = computed(() => (closed.value?.ShowReopenAt && closed.value.ReopenAt ? new Intl.DateTimeFormat(site.value?.Route?.LanguageIsoCode || 'fr', { dateStyle: 'full', timeStyle: 'short', timeZone: 'Europe/Paris' }).format(new Date(closed.value.ReopenAt)) : ''))
-const known = ['hero', 'slideshow', 'banners', 'products', 'image_text', 'richtext', 'columns', 'lookbook', 'stories', 'reviews', 'newsletter', 'social', 'announcement', 'custom_html', 'code', 'main_header', 'main_footer', 'main_page', 'contact_form', 'store_locator', 'whatsapp_signup', 'main_catalog', 'main_product', 'main_cart', 'main_search', 'main_404', 'main_look', 'closed_message', 'countdown']
+const known = ['hero', 'slideshow', 'banners', 'products', 'image_text', 'richtext', 'columns', 'lookbook', 'stories', 'reviews', 'newsletter', 'social', 'announcement', 'custom_html', 'code', 'main_header', 'main_footer', 'main_page', 'contact_form', 'store_locator', 'whatsapp_signup', 'main_catalog', 'main_product', 'main_cart', 'main_search', 'main_404', 'main_look', 'closed_message', 'countdown', 'product_reviews']
 // « Compte à rebours »: once its date is past, the section goes (as the page is drawn, then in the browser when it reaches zero), stays at zero or shows a text
 const countdownEnd = computed(() => (type.value === 'countdown' ? Date.parse(String(s.value.EndAt || '')) : NaN))
 const countdownOver = ref(type.value === 'countdown' && !(countdownEnd.value > Date.now()))
-const countdownGone = computed(() => type.value === 'countdown' && (isNaN(countdownEnd.value) || (countdownOver.value && (s.value.WhenOver || 'hide') === 'hide')))
+const reviewsGone = ref(false)
+// a preview always shows it (a date still to choose, or a past date the visitors no longer see)
+const countdownGone = computed(() => type.value === 'countdown' && !site.value?.Preview && (isNaN(countdownEnd.value) || (countdownOver.value && (s.value.WhenOver || 'hide') === 'hide')))
 const { cart, show: showPanel } = useCart()
 const { customer, favorites, url: accountUrl, favoritesUrl } = useAccount()
 // the filters of a category (sizes, colours, price): chosen in a panel, kept in the address so a filtered list can be shared
@@ -339,7 +341,7 @@ onBeforeUnmount(() => { if (typeof window !== 'undefined') { keepList(); window.
 </script>
 
 <template>
-  <section v-if="known.includes(type) && !countdownGone" :class="[band, { 'has-closed-cover': closedCover }]" :style="closedCover ? { ...frame, background: closedCover.BackgroundColor, color: closed.Style?.TextColor } : frame" :data-section="type">
+  <section v-if="known.includes(type) && !countdownGone && !reviewsGone" :class="[band, { 'has-closed-cover': closedCover }]" :style="closedCover ? { ...frame, background: closedCover.BackgroundColor, color: closed.Style?.TextColor } : frame" :data-section="type">
     <template v-if="closedCover">
       <img v-if="closedCover.Type === 'image'" class="sf-closed-cover" :src="closedCover.ImageURL" alt="" fetchpriority="high">
       <iframe v-else-if="closedCover.Type === 'video'" class="sf-closed-cover" :src="closedCover.VideoBackgroundURL" title="" allow="autoplay; fullscreen" tabindex="-1" aria-hidden="true" />
@@ -406,6 +408,7 @@ onBeforeUnmount(() => { if (typeof window !== 'undefined') { keepList(); window.
           <SfSocial v-if="closedOn('ShowSocial') && closed.SocialLinks?.length" :list="closed.SocialLinks" shape="round" :size="40" />
         </template>
       </div>
+      <SfProductReviews v-else-if="type === 'product_reviews' && product" :product="product" :settings="s" :texts="t" @empty="reviewsGone = true" />
       <component :is="s.Url ? 'a' : 'div'" v-else-if="type === 'countdown'" :href="s.Url || undefined" class="sf-cd-band" :class="['is-' + (s.Layout || 'inline'), 'is-' + (s.Align || 'center')]" :style="{ '--cd-gap': (s.Gap ?? 48) + 'px' }">
         <span v-if="t.Title && !(countdownOver && s.WhenOver === 'text')" class="sf-cd-title" :style="{ fontSize: (s.TitleSize || 16) + 'px', textTransform: s.TitleCase === 'normal' ? undefined : 'uppercase' }">{{ t.Title }}</span>
         <span v-if="countdownOver && s.WhenOver === 'text'" class="sf-cd-title" :style="{ fontSize: (s.TitleSize || 16) + 'px' }">{{ t.OverText }}</span>

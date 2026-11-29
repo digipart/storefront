@@ -37,7 +37,12 @@ const stickyHeader = computed(() => (site.value?.Header?.Sections || []).some((s
 // how tall the header is while it stays at the top of the window: what follows the scroll under it (the buying column of a product) starts below it
 const headerBox = ref<HTMLElement | null>(null)
 onMounted(() => {
-  const set = () => document.documentElement.style.setProperty('--sf-head', (stickyHeader.value && headerBox.value ? headerBox.value.offsetHeight : 0) + 'px')
+  const set = () => {
+    document.documentElement.style.setProperty('--sf-head', (stickyHeader.value && headerBox.value ? headerBox.value.offsetHeight : 0) + 'px')
+    // a countdown band in a header laid over the page: the page starts under it, so it never covers the photo or the banner
+    const bands = headerBox.value ? Array.from(headerBox.value.querySelectorAll<HTMLElement>(':scope > .sf-s-countdown')) : []
+    document.documentElement.style.setProperty('--sf-over-top', bands.reduce((sum, band) => sum + band.offsetHeight, 0) + 'px')
+  }
   set()
   if (typeof ResizeObserver !== 'undefined' && headerBox.value) { new ResizeObserver(set).observe(headerBox.value) }
 })
