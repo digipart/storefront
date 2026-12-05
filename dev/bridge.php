@@ -44,6 +44,10 @@ $answer = match ($argv[2]) {
     'category-cover.php' => $api->categoryCover($idMarketPlace, (int) $text('IdCategory')),
     'category-thumbs.php' => $api->categoryThumbs($idMarketPlace, array_map('intval', explode(',', $text('Ids')))),
     'brand.php' => $api->brands($idMarketPlace, $language, $text('Slug')),
+    'blog.php' => $text('Slug') !== '' ? $api->blogPost($idMarketPlace, $text('Slug'), $language, $preview)
+        : $api->blog($idMarketPlace, $language, $preview, $text('Category'), $text('Featured') === '1', $text('Limit') === '' ? 12 : (int) $text('Limit'), max(0, (int) $text('Offset')), (int) $text('IdCategory')),
+    'faq.php' => $api->faq($idMarketPlace, $language, preg_match('/^t_[a-z0-9]{4,16}\z/', $text('Topic')) === 1 ? $text('Topic') : ''),
+    'redirect.php' => str_starts_with($text('Path'), '/') ? $api->redirect($idMarketPlace, $text('Path')) : null,
     'product-video.php' => (int) $text('IdProduct') > 0 ? $api->productVideo($idMarketPlace, (int) $text('IdProduct')) : $api->coverVideos($idMarketPlace),
     'product-reviews.php' => \Digipart\Storefront\StorefrontProductReviews::read($pdo, $idMarketPlace, (int) $text('IdProduct'), explode(',', $text('Ratings')), in_array($text('Sort'), \Digipart\Storefront\StorefrontProductReviews::SORTS, true) ? $text('Sort') : 'recent', max(0, (int) $text('Offset')), $text('Limit') === '' ? 6 : max(0, min(20, (int) $text('Limit')))),
     'product-extra.php' => $api->productExtras($idMarketPlace, (int) $text('IdProduct'), (float) $text('Amount'), $language),

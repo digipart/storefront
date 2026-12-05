@@ -421,6 +421,11 @@ iframe.sf-closed-cover { top: 50%; left: 50%; width: max(100%, 177.78vh); height
 /* the relay points panel and the confirmation page */
 .sf-co-relay { opacity: 1 !important; }
 .sf-relays { width: min(520px, 100vw); }
+.sf-relays-map { display: block; width: 100%; height: 220px; border: 0; border-bottom: 1px solid var(--t-line, #e6e6e6); flex: none; }
+.sf-relays .sf-relays-split { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; } .sf-relays .sf-relays-split .sf-drawer-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.sf-relays-list li.is-map { outline: 1px solid var(--t-text, #111); outline-offset: -1px; }
+@media (min-width: 900px) { .sf-relays.is-wide { width: min(980px, 100vw); } .sf-relays.is-wide .sf-relays-split { flex-direction: row; } .sf-relays.is-wide .sf-relays-map { width: 55%; height: auto; border-bottom: 0; border-right: 1px solid var(--t-line, #e6e6e6); } .sf-relays.is-wide .sf-drawer-body { width: 45%; } }
+.sf-co-address { width: min(560px, 100vw); } .sf-co-address .sf-co-form { padding: 20px; overflow-y: auto; }
 .sf-relays-near { display: flex; gap: 8px; padding: 14px 20px; border-bottom: 1px solid var(--t-line, #e6e6e6); }
 .sf-relays-near input { flex: 1 1 0; min-width: 0; padding: 10px 12px; border: 1px solid var(--t-line, #cfcfcf); background: #fff; color: #1e2129; font: inherit; }
 .sf-relays-near .sf-btn { padding: 10px 14px; }
@@ -1369,6 +1374,8 @@ html.sf-builder .sfb-drop { position: fixed; z-index: 2001; height: 3px; border-
 html.sf-builder .sfb-drop[hidden] { display: none; }
 html.sf-builder .sfb-handle { position: fixed; z-index: 2002; padding: 2px 8px; border-radius: 4px; background: var(--sfb-accent, #1b84ff); color: #fff; font: 600 11px/1.5 system-ui, sans-serif; cursor: grab; user-select: none; touch-action: none; white-space: nowrap; }
 html.sf-builder .sfb-handle[hidden] { display: none; }
+html.sf-builder .sfb-add { position: fixed; z-index: 2002; width: 26px; height: 26px; padding: 0; border: 2px solid #fff; border-radius: 50%; background: var(--sfb-accent, #1b84ff); color: #fff; font: 600 17px/20px system-ui, sans-serif; text-align: center; cursor: pointer; box-shadow: 0 2px 8px rgba(0, 0, 0, .25); }
+html.sf-builder .sfb-add[hidden] { display: none; }
 /* a banner or a column that is a link as a whole: in the builder (links not followed) its blocks are under the pointer again, to be selected, written and moved */
 html.sf-builder:not(.sf-builder-follow) .sf-hero > .sf-area-link ~ .sf-hero-copy, html.sf-builder:not(.sf-builder-follow) .sf-col.has-link > :not(.sf-area-link) { pointer-events: auto; }
 html.sf-builder-drag, html.sf-builder-drag * { cursor: grabbing !important; user-select: none; }
@@ -1826,3 +1833,23 @@ html.sf-has-pbar .sf-buybar { bottom: var(--sf-pbar-h, 0px); }
 
 /* a countdown band in a header laid over the page (product photo, home banner): the page starts under the band, the rest of the header stays over the picture */
 header.sf-over:has(> .sf-s-countdown) + * { padding-top: var(--sf-over-top, 0px); }
+/* the blog and the FAQ of the shop (SfBlog, SfBlogPost, SfBlogCard, SfBlogPosts, SfFaq) */
+.sf-faq-page { max-width: 1200px; margin: 0 auto; padding: 32px 16px 64px; }
+.sf-blog-head { margin-bottom: 28px; } .sf-blog-head h1 { margin: 0 0 8px; }
+.sf-blog-cats { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 0; } .sf-blog-cats a { padding: 6px 14px; border: 1px solid var(--t-border, #e4e4ea); border-radius: 999px; color: inherit; text-decoration: none; font-size: 13px; } .sf-blog-cats a[aria-current] { background: var(--t-text, #111); color: var(--t-bg, #fff); border-color: transparent; }
+.sf-blog-grid { display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); gap: 32px 24px; }
+.sf-blog-grid.is-row { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: calc((100% - (var(--cols, 3) - 1) * 24px) / var(--cols, 3)); overflow-x: auto; scroll-snap-type: x mandatory; } .sf-blog-grid.is-row > * { scroll-snap-align: start; }
+.sf-blog-card { display: grid; gap: 8px; align-content: start; text-align: left; } .sf-blog-pic { display: block; overflow: hidden; background: var(--t-soft, #f4f4f6); } .sf-blog-pic img { width: 100%; height: 100%; object-fit: cover; transition: transform .5s ease; } .sf-blog-card:hover .sf-blog-pic img { transform: scale(1.03); }
+.sf-blog-cat { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: inherit; opacity: .7; text-decoration: none; } .sf-blog-title { margin: 0; font-family: var(--t-font-heading, inherit); font-size: 19px; font-weight: 600; line-height: 1.25; } .sf-blog-title a { color: inherit; text-decoration: none; }
+.sf-blog-excerpt { margin: 0; font-size: 14px; line-height: 1.55; opacity: .85; }
+.sf-blog-lead { display: grid; grid-template-columns: 3fr 2fr; gap: 32px; align-items: center; margin-bottom: 48px; } .sf-blog-lead .sf-blog-pic { aspect-ratio: 16 / 10; } .sf-blog-lead .sf-blog-title { font-size: 30px; margin: 8px 0 12px; } .sf-blog-more { display: inline-block; margin-top: 12px; color: inherit; font-weight: 500; }
+.sf-blog-pages { display: flex; justify-content: center; align-items: center; gap: 24px; margin-top: 48px; font-size: 14px; } .sf-blog-pages a { color: inherit; }
+.sf-blog-post-title { font-size: 38px; line-height: 1.15; margin: 8px 0 14px; } .sf-blog-post-lead { font-size: 19px; line-height: 1.5; margin: 0 0 12px; opacity: .9; }
+.sf-blog-post-cover { width: 100%; height: auto; margin: 24px 0 32px; } .sf-blog-post-text { font-size: 17px; line-height: 1.75; } .sf-blog-post-text img { max-width: 100%; height: auto; }
+.sf-blog-post-products, .sf-blog-post-related { margin-top: 56px; } .sf-blog-post-products h2, .sf-blog-post-related h2 { font-size: 22px; margin: 0 0 20px; }
+.sf-blog-products { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+.sf-blog-posts-more { text-align: center; margin: 32px 0 0; }
+.sf-faq { max-width: 860px; margin: 0 auto; text-align: left; } .sf-faq-page .sf-faq h1 { margin: 0 0 20px; } .sf-faq-topic { margin-top: 32px; } .sf-faq-title { font-family: var(--t-font-heading, inherit); font-size: 20px; font-weight: 600; margin: 0 0 6px; }
+.sf-faq-search input { width: 100%; padding: 12px 14px; border: 1px solid var(--t-border, #e4e4ea); background: transparent; color: inherit; font: inherit; margin-bottom: 8px; }
+@media (max-width: 900px) { .sf-blog-grid { grid-template-columns: repeat(min(var(--cols, 3), 2), minmax(0, 1fr)); gap: 24px 16px; } .sf-blog-grid.is-row { grid-auto-columns: 75%; } .sf-blog-lead { grid-template-columns: 1fr; gap: 16px; } .sf-blog-lead .sf-blog-title { font-size: 24px; } .sf-blog-post-title { font-size: 28px; } .sf-blog-products { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .sf-blog-grid:not(.is-row) { grid-template-columns: 1fr; } }

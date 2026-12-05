@@ -13,7 +13,8 @@
 //   under the cursor (a `refresh` waits for the end);
 // - the bar of the selected section is drawn by the builder itself, over this frame: the site tells where the section is (`box`) and, while it is dragged there, where it would be dropped
 //   (`drag`, `drop`, then `move` with `before` / `after`). No frame is drawn around a section; a selected block has a thin one.
-// - a block, or a column of a section of columns, is moved on the page itself by the handle drawn over it (`moveBlock`, `moveColumn`).
+// - a block, or a column of a section of columns, is moved on the page itself by the handle drawn over it (`moveBlock`, `moveColumn`); a block may land in another section (`to`);
+// - « + » on the edge between two sections asks the builder to add one there (`addAt`, with `before` / `after`): the builder opens its list of sections.
 export default defineNuxtPlugin((nuxt) => {
   const route = useRoute()
   if (route.query.builder === undefined || window.parent === window) { return }
@@ -260,30 +261,60 @@ export default defineNuxtPlugin((nuxt) => {
         if (to !== from) { drop = { type: 'moveColumn', part: moving.part, section: moving.section, from, to } }
         return
       }
-      // a block: the column under the pointer (a section of columns) or the whole section, then the block it goes before
+      // a block: the section under the pointer (its own, or another one of the same part of the site), the column under it (a section of columns) or the whole section, then the block it goes before
       const under = document.elementFromPoint(x, y)
-      const column = moving.band.querySelectorAll('.sf-col').length ? (under?.closest('.sf-col') as HTMLElement | null) : null
-      if (moving.band.querySelectorAll('.sf-col').length && (!column || !moving.band.contains(column))) { line?.remove(); line = null; return }
-      const list = blocksIn(column || moving.band, moving.node)
+      const over = under?.closest('[data-section]') as HTMLElement | null
+      const into = over && partOf(over) === moving.part && idOf(over, 'sf-i-') ? over : moving.band
+      const column = into.querySelectorAll('.sf-col').length ? (under?.closest('.sf-col') as HTMLElement | null) : null
+      if (into.querySelectorAll('.sf-col').length && (!column || !into.contains(column))) { line?.remove(); line = null; return }
+      const list = blocksIn(column || into, moving.node)
       let before: HTMLElement | null = null
       for (const node of list) { const box = node.getBoundingClientRect(); if (y < box.top + box.height / 2 && !(y > box.top && x > box.right)) { before = node; break } }
       const last = list[list.length - 1]
-      const box = (before || last || column || moving.band).getBoundingClientRect()
+      const box = (before || last || column || into).getBoundingClientRect()
       lineAt(before ? box.top - 2 : (last ? box.bottom + 1 : box.top + 8), box.left, box.width, 3)
-      drop = { type: 'moveBlock', part: moving.part, section: moving.section, block: moving.block, before: before ? idOf(before, 'sf-b-') : '', col: column ? colOf(column) : 0 }
+      const to = idOf(into, 'sf-i-')
+      drop = { type: 'moveBlock', part: moving.part, section: moving.section, block: moving.block, before: before ? idOf(before, 'sf-b-') : '', col: column ? colOf(column) : 0, ...(to !== moving.section ? { to } : {}) }
     })
     const endDrag = (done: boolean) => {
       if (!moving) { return }
       moving.node.style.opacity = ''
       line?.remove(); line = null
       document.documentElement.classList.remove('sf-builder-drag')
-      if (done && drop && !(drop.type === 'moveBlock' && drop.before === moving.block)) { tell(drop); swallow = true; setTimeout(() => { swallow = false }, 300) }
+      if (done && drop && !(drop.type === 'moveBlock' && drop.before === moving.block && !drop.to)) { tell(drop); swallow = true; setTimeout(() => { swallow = false }, 300) }
       moving = null; drop = null; handle.hidden = true
     }
     handle.addEventListener('pointerup', () => endDrag(true))
     handle.addEventListener('pointercancel', () => endDrag(false))
     document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && moving) { endDrag(false) } })
     document.addEventListener('click', (event) => { if (swallow) { event.preventDefault(); event.stopPropagation() } }, true)
+    // « + » on the edge between two sections (and under the last one): the builder adds a section there
+    const plus = document.createElement('button')
+    plus.type = 'button'
+    plus.className = 'sfb-add'
+    plus.textContent = '+'
+    plus.title = 'Ajouter une section ici'
+    plus.hidden = true
+    document.body.appendChild(plus)
+    let spot: { part: string, before: string, after: string } | null = null
+    document.addEventListener('mousemove', (event) => {
+      if (event.target === plus) { return }
+      if (moving || follow || editing || line) { plus.hidden = true; return }
+      const band = (event.target as Element | null)?.closest?.('[data-section]') as HTMLElement | null
+      const id = band ? idOf(band, 'sf-i-') : ''
+      if (!band || !id) { plus.hidden = true; return }
+      const box = band.getBoundingClientRect(), near = 14
+      const top = event.clientY - box.top < near, bottom = box.bottom - event.clientY < near
+      if (!top && !bottom) { plus.hidden = true; return }
+      const siblings = Array.from(band.parentElement?.children || []).filter(node => node.matches('[data-section]')) as HTMLElement[]
+      const next = bottom ? siblings[siblings.indexOf(band) + 1] : band
+      spot = { part: partOf(band), before: next ? idOf(next, 'sf-i-') : '', after: next ? '' : id }
+      plus.hidden = false
+      plus.style.top = Math.round((bottom ? box.bottom : box.top) - plus.offsetHeight / 2) + 'px'
+      plus.style.left = Math.round(box.left + box.width / 2 - plus.offsetWidth / 2) + 'px'
+    }, { passive: true })
+    window.addEventListener('scroll', () => { plus.hidden = true }, { passive: true })
+    plus.addEventListener('click', (event) => { event.preventDefault(); event.stopPropagation(); if (spot) { tell({ type: 'addAt', ...spot }) } plus.hidden = true })
     tell({ type: 'ready', path: window.location.pathname })
   })
   // each time the page is drawn again (a refresh after a save), the builder is told: it puts its outline back on the selected section

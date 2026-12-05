@@ -74,6 +74,31 @@ const view = async (event: any): Promise<any> => {
       Alternates: Object.fromEntries(Object.entries(brand.Slugs || {}).map(([iso, slug]) => [iso, 'marque/' + slug])), Products: products } }
   }
 
+  // the blog of the shop (Sites > Blog of Digipart): its list (a page of it, ?page=n), the articles of one category, one article with the products it talks about
+  const blogAt = rest.match(/^blog(?:\/(?:(categorie|category)\/)?([\p{L}\p{N}_-]{1,190}))?$/u)
+  if (blogAt) {
+    const isos: string[] = (site?.Languages || []).map((l: any) => String(l.LanguageIsoCode))
+    if (blogAt[2] && !blogAt[1]) {
+      const post = await digipart(event, 'blog.php', { ...preview, ...language, Slug: blogAt[2] })
+      if (!post) { throw createError({ statusCode: 404, statusMessage: 'not-found' }) }
+      const [postDesign, products] = await Promise.all([design('blog_post').catch(() => null),
+        Promise.all(((post.ProductIds as number[]) || []).slice(0, 12).map(id => loadProduct(event, Number(id), lang, prefix, visitorCurrency(event), priceBase).catch(() => null))).then(list => list.filter(Boolean))])
+      const [card] = blogCards([post], prefix, lang)
+      return { Kind: 'blog_post', Design: postDesign, Page: null, BlogPost: { ...card, Content: String(post.Content || '').slice(0, 200000), SeoTitle: text(post.SeoTitle || post.Title, 160), SeoDescription: text(post.SeoDescription || post.Excerpt, 300), DateUpd: text(post.DateUpd, 19),
+        Alternates: Object.fromEntries(Object.entries(post.Slugs || {}).filter(([, slug]) => /^[\p{L}\p{N}_-]{1,190}$/u.test(String(slug))).map(([iso, slug]) => [iso, 'blog/' + slug])), Related: blogCards(post.Related, prefix, lang), Products: products, BlogUrl: blogUrl(prefix, lang, 'home') } }
+    }
+    const blogDesign = await design('blog').catch(() => null)
+    const own = (blogDesign?.Sections || []).find((x: any) => x.Type === 'main_blog')?.Settings || {}
+    const perPage = Math.max(3, Math.min(48, Number(own.PerPage) || 12))
+    const pageNumber = Math.max(1, Math.min(500, Number(query.page) || 1))
+    const answer = await digipart(event, 'blog.php', { ...preview, ...language, Category: blogAt[2] || '', Limit: perPage, Offset: (pageNumber - 1) * perPage })
+    if (!answer || (blogAt[2] && !answer.Category)) { throw createError({ statusCode: 404, statusMessage: 'not-found' }) }
+    const categories = blogCategories(answer.Categories, prefix, lang)
+    const category = answer.Category ? blogCategories([answer.Category], prefix, lang)[0] || null : null
+    const alternates = category ? Object.fromEntries(Object.entries(category.Slugs as Record<string, string>).map(([iso, slug]) => [iso, 'blog/' + (iso === 'fr' ? 'categorie/' : 'category/') + slug])) : Object.fromEntries(isos.map(iso => [iso, 'blog']))
+    return { Kind: 'blog', Design: blogDesign, Page: null, Blog: { Posts: blogCards(answer.Posts, prefix, lang), Total: Number(answer.Total) || 0, Page: pageNumber, Pages: Math.max(1, Math.ceil((Number(answer.Total) || 0) / perPage)), PerPage: perPage, Categories: categories, Category: category, Url: blogUrl(prefix, lang, 'home'), Alternates: alternates } }
+  }
+
   // the search: the products whose name or reference holds the words typed (api/storefront/search.php)
   if (rest === 'recherche' || rest === 'search') {
     // with its filters, main categories, suggestions and sort (server/utils/search.ts), as in the search panel
@@ -112,6 +137,13 @@ const view = async (event: any): Promise<any> => {
   const categoryAsk = segments.length === 1 ? shopApi(event, 'category/', { CategoryDescriptionFriendlyURL: rest, LanguageIsoCode: lang.toUpperCase() }).catch(() => null) : Promise.resolve(null)
   const page = await digipart(event, 'page.php', { ...preview, ...language, Slug: rest })
   if (page) { return { Kind: 'page', Design: await design(page.DesignKey), Page: page } }
+
+  // /faq: the questions written in Sites > FAQ of Digipart, when no content page has this address (a page « faq » with its own « FAQ » section comes first)
+  if (rest === 'faq') {
+    const faq = await digipart(event, 'faq.php', language).catch(() => null)
+    const topics = faqTopics(faq?.Topics)
+    if (topics.length) { return { Kind: 'faq', Design: null, Page: null, Faq: { Topics: topics } } }
+  }
 
   // /whatsapp: joining the WhatsApp list of the shop. A content page of that name (with its own « Inscription WhatsApp » section) comes first; without one, the plain form is shown.
   if (rest === 'whatsapp') { return { Kind: 'whatsapp', Design: null, Page: null } }

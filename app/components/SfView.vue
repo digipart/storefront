@@ -11,6 +11,9 @@ const { data: loaded, error } = await useFetch<any>('/api/storefront/view', {
 // an address that is nothing of the site: the page « Page introuvable » of the site builder is drawn (the answer stays a 404 for the search engines); only when even that cannot be read is the error page shown
 const missing = ref<any>(null)
 if (error.value?.statusCode === 404) {
+  // an old address the shop sent elsewhere (Sites > Redirections of Digipart): 301 or 302 to the new one, before any « Page introuvable »
+  const moved = await $fetch<any>('/api/storefront/redirect', { query: { path: route.fullPath } }).catch(() => null)
+  if (moved?.To) { await navigateTo(moved.To, { redirectCode: moved.Code === 302 ? 302 : 301, external: /^https?:\/\//.test(moved.To) }) }
   const { data: notFound } = await useFetch<any>('/api/storefront/view', { query: { notfound: '1', lang: computed(() => site.value?.Route?.LanguageIsoCode || ''), prefix: computed(() => site.value?.Route?.Prefix || ''), preview: computed(() => (typeof route.query.preview === 'string' ? route.query.preview : '')) }, key: 'sf-404-' + route.fullPath })
   if (notFound.value) { missing.value = notFound.value; if (import.meta.server) { setResponseStatus(useRequestEvent()!, 404) } }
 }
@@ -18,12 +21,16 @@ const view = computed(() => loaded.value || missing.value)
 if (error.value && !missing.value) { throw createError({ statusCode: error.value.statusCode || 500, statusMessage: error.value.statusCode === 404 ? 'Page introuvable' : 'Le site est momentanément indisponible', fatal: true }) }
 provide('sfPage', computed(() => view.value?.Page || null))
 provide('sfProduct', computed(() => view.value?.Product || null))
-provide('sfLook', computed(() => (view.value?.Kind === 'look' ? view.value.Look : null)))   // the section « Shop the look » of the site builder draws it
+provide('sfLook', computed(() => (view.value?.Kind === 'look' ? view.value.Look : null)))
+provide('sfBlog', computed(() => (view.value?.Kind === 'blog' ? view.value.Blog : null)))
+provide('sfBlogPost', computed(() => (view.value?.Kind === 'blog_post' ? view.value.BlogPost : null)))   // the section « Shop the look » of the site builder draws it
 // the bar of a preview (app.vue) opens in Digipart what this page shows: the product, or the category and its staging
 const adminLinks = useState<{ Label: string, Path: string }[]>('sf-admin-links', () => [])
 watchEffect(() => {
   const v = view.value
   adminLinks.value = v?.Kind === 'product' && v.Product?.Id ? [{ Label: 'Modifier le produit', Path: 'product/edit&idProduct=' + v.Product.Id }]
+    : v?.Kind === 'blog_post' && v.BlogPost?.Id ? [{ Label: "Modifier l'article", Path: 'storefront/blogpost&idMarketPlace=' + (site.value?.IdMarketPlace || '') + '&idPost=' + v.BlogPost.Id }]
+    : v?.Kind === 'faq' ? [{ Label: 'Modifier la FAQ', Path: 'storefront/faq&idMarketPlace=' + (site.value?.IdMarketPlace || '') }]
     : v?.Kind === 'catalog' && v.Category?.Id ? [{ Label: 'Mise en scène', Path: 'category/stage&idCategory=' + v.Category.Id }, { Label: 'Modifier la catégorie', Path: 'category/edit&idCategory=' + v.Category.Id }]
     : []
 })
@@ -49,6 +56,9 @@ const paths = computed<Record<string, string> | null>(() => {
   if (kind === 'brand') { return known(view.value.Brand.Alternates, rest.value) }
   if (kind === 'brands') { return known(undefined, rest.value) }
   if (kind === 'look') { return known(undefined, rest.value) }
+  if (kind === 'blog') { return known(view.value.Blog.Alternates, rest.value) }
+  if (kind === 'blog_post') { return known(view.value.BlogPost.Alternates, rest.value) }
+  if (kind === 'faq') { return known(undefined, rest.value) }
   return null
 })
 // the same page in each language, for the language switch: the indexed pages above, and the pages of the engine whose address is a French or an English word
@@ -63,8 +73,8 @@ const switchPaths = computed<Record<string, string> | null>(() => {
 const langPaths = useState<{ paths: Record<string, string> | null, query: string }>('sf-lang-paths', () => ({ paths: null, query: '' }))
 watch([switchPaths, () => route.fullPath], () => { const q = route.fullPath.indexOf('?'); langPaths.value = { paths: switchPaths.value, query: q >= 0 && view.value?.Kind !== 'product' ? route.fullPath.slice(q) : '' } }, { immediate: true })
 const address = (iso: string, path: string) => origin.value + prefixOf(iso) + (path ? '/' + path : (prefixOf(iso) ? '' : '/'))
-const canonical = computed(() => { const here = site.value?.Route?.LanguageIsoCode || 'fr'; const page = Number(route.query.page) > 1 && view.value?.Kind === 'catalog' ? '?page=' + Number(route.query.page) : ''; return paths.value ? address(here, paths.value[here] ?? rest.value) + page : '' })
-const shareImage = computed(() => view.value?.Product?.Images?.[0] || site.value?.Preferences?.SocialImage || '')
+const canonical = computed(() => { const here = site.value?.Route?.LanguageIsoCode || 'fr'; const page = Number(route.query.page) > 1 && ['catalog', 'blog'].includes(view.value?.Kind) ? '?page=' + Number(route.query.page) : ''; return paths.value ? address(here, paths.value[here] ?? rest.value) + page : '' })
+const shareImage = computed(() => view.value?.Product?.Images?.[0] || view.value?.BlogPost?.Cover || site.value?.Preferences?.SocialImage || '')
 const structured = computed(() => {
   const list: any[] = []
   const product = view.value?.Kind === 'product' ? view.value.Product : null
@@ -73,18 +83,27 @@ const structured = computed(() => {
       offers: { '@type': 'Offer', url: canonical.value, priceCurrency: product.Currency, price: product.Price.toFixed(2), availability: 'https://schema.org/' + (product.Available ? 'InStock' : 'OutOfStock') } })
   }
   if (view.value?.Kind === 'home') { list.push({ '@context': 'https://schema.org', '@type': 'WebSite', name: site.value?.Name, url: canonical.value }) }
+  const post = view.value?.Kind === 'blog_post' ? view.value.BlogPost : null
+  if (post) {
+    list.push({ '@context': 'https://schema.org', '@type': 'BlogPosting', headline: post.Title, description: post.SeoDescription || undefined, image: post.Cover ? [post.Cover] : undefined, datePublished: post.Date || undefined, dateModified: post.DateUpd ? post.DateUpd.replace(' ', 'T') : undefined,
+      author: post.Author ? { '@type': 'Person', name: post.Author } : { '@type': 'Organization', name: site.value?.Name }, publisher: { '@type': 'Organization', name: site.value?.Name }, mainEntityOfPage: canonical.value })
+  }
+  // the questions of the FAQ, as the search engines read them
+  if (view.value?.Kind === 'faq') {
+    list.push({ '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: view.value.Faq.Topics.flatMap((t: any) => t.Questions).slice(0, 100).map((q: any) => ({ '@type': 'Question', name: q.Question, acceptedAnswer: { '@type': 'Answer', text: q.Answer } })) })
+  }
   if (view.value?.Kind === 'catalog') { list.push({ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [{ '@type': 'ListItem', position: 1, name: w('Accueil'), item: address(site.value?.Route?.LanguageIsoCode || 'fr', '') }, ...(view.value.Category.Links?.Parent ? [{ '@type': 'ListItem', position: 2, name: view.value.Category.Links.Parent.Name, item: origin.value + view.value.Category.Links.Parent.Url }] : []), { '@type': 'ListItem', position: view.value.Category.Links?.Parent ? 3 : 2, name: view.value.Category.Name, item: canonical.value.split('?')[0] }] }) }
   return list
 })
 useHead(() => {
   if (!paths.value || site.value?.Preview) { return {} }
-  const title = view.value?.Product?.SeoTitle || view.value?.Category?.SeoTitle || view.value?.Category?.Name || view.value?.Page?.SeoTitle || view.value?.Lookbook?.SeoTitle || view.value?.Brand?.SeoTitle || site.value?.Preferences?.HomeTitle || site.value?.Name || ''
-  const description = view.value?.Product?.SeoDescription || view.value?.Category?.SeoDescription || view.value?.Page?.SeoDescription || view.value?.Lookbook?.SeoDescription || view.value?.Brand?.SeoDescription || site.value?.Preferences?.HomeDescription || ''
+  const title = view.value?.Product?.SeoTitle || view.value?.Category?.SeoTitle || view.value?.Category?.Name || view.value?.Page?.SeoTitle || view.value?.Lookbook?.SeoTitle || view.value?.Brand?.SeoTitle || view.value?.BlogPost?.SeoTitle || site.value?.Preferences?.HomeTitle || site.value?.Name || ''
+  const description = view.value?.Product?.SeoDescription || view.value?.Category?.SeoDescription || view.value?.Page?.SeoDescription || view.value?.Lookbook?.SeoDescription || view.value?.Brand?.SeoDescription || view.value?.BlogPost?.SeoDescription || site.value?.Preferences?.HomeDescription || ''
   const languages = Object.keys(paths.value)
   return {
     link: [{ rel: 'canonical', href: canonical.value },
       ...(site.value?.Preferences?.Hreflang !== false && languages.length > 1 ? [...languages.map(iso => ({ rel: 'alternate', hreflang: iso, href: address(iso, paths.value![iso]) })), { rel: 'alternate', hreflang: 'x-default', href: address(site.value.DefaultLanguageIsoCode in paths.value ? site.value.DefaultLanguageIsoCode : languages[0], paths.value[site.value.DefaultLanguageIsoCode] ?? paths.value[languages[0]]) }] : [])],
-    meta: [{ property: 'og:type', content: view.value?.Kind === 'product' ? 'product' : 'website' }, { property: 'og:site_name', content: site.value?.Name || '' }, { property: 'og:title', content: title }, { property: 'og:description', content: description }, { property: 'og:url', content: canonical.value },
+    meta: [{ property: 'og:type', content: view.value?.Kind === 'product' ? 'product' : view.value?.Kind === 'blog_post' ? 'article' : 'website' }, { property: 'og:site_name', content: site.value?.Name || '' }, { property: 'og:title', content: title }, { property: 'og:description', content: description }, { property: 'og:url', content: canonical.value },
       ...(shareImage.value ? [{ property: 'og:image', content: shareImage.value }, { name: 'twitter:card', content: 'summary_large_image' }] : [])],
     script: structured.value.map(item => ({ type: 'application/ld+json', innerHTML: JSON.stringify(item).replace(/</g, '\\u003c') })),
   }
@@ -111,6 +130,13 @@ useHead(() => view.value?.Kind === 'product'
   ? { title: 'Shop the look · ' + view.value.Look.Product.Name, meta: [{ name: 'description', content: view.value.Look.Product.SeoDescription || view.value.Look.Product.DescriptionShort }] }
   : view.value?.Kind === 'brands'
   ? { title: w('Nos marques') }
+  : view.value?.Kind === 'blog_post'
+  ? { title: view.value.BlogPost.SeoTitle, meta: [{ name: 'description', content: view.value.BlogPost.SeoDescription }] }
+  : view.value?.Kind === 'blog'
+  ? { title: (view.value.Blog.Category ? view.value.Blog.Category.Title + ' · ' : '') + w('Le blog') + (view.value.Blog.Page > 1 ? ' – ' + w('Page {a}', { a: view.value.Blog.Page }) : ''), meta: [{ name: 'description', content: (view.value.Blog.Posts[0]?.Excerpt || '') }],
+      link: [...(view.value.Blog.Page > 1 ? [{ rel: 'prev', href: canonical.value.replace(/\?page=\d+$/, '') + (view.value.Blog.Page > 2 ? '?page=' + (view.value.Blog.Page - 1) : '') }] : []), ...(view.value.Blog.Page < view.value.Blog.Pages ? [{ rel: 'next', href: canonical.value.replace(/\?page=\d+$/, '') + '?page=' + (view.value.Blog.Page + 1) }] : [])] }
+  : view.value?.Kind === 'faq'
+  ? { title: w('Questions fréquentes'), meta: [{ name: 'description', content: view.value.Faq.Topics[0]?.Questions[0]?.Question || '' }] }
   : view.value?.Kind === 'notfound'
   ? { title: w('Page introuvable'), meta: [{ name: 'robots', content: 'noindex' }] }
   : view.value?.Kind === 'search'
@@ -147,6 +173,7 @@ useHead(() => view.value?.Kind === 'product'
     <LazySfBrands v-else-if="view?.Kind === 'brands'" :brands="view.Brands" />
     <LazySfSearch v-else-if="view?.Kind === 'search' && !view.Design" :key="route.fullPath" :search="view.Search" />
     <LazySfThanks v-else-if="view?.Kind === 'thanks'" />
+    <div v-else-if="view?.Kind === 'faq'" class="sf-faq-page"><LazySfFaq :topics="view.Faq.Topics" :title="w('Questions fréquentes')" :settings="{ ShowTopics: true }" /></div>
     <LazySfReferralLanding v-else-if="view?.Kind === 'referral'" :code="view.Code" />
     <div v-else-if="view?.Kind === 'whatsapp'" class="sf-thanks sf-wa-page"><h1>{{ w('Rejoignez-nous sur WhatsApp') }}</h1><p>{{ w('Nouveautés, ventes privées et conseils, directement sur WhatsApp.') }}</p><LazySfWhatsapp /></div>
     <template v-else-if="view?.Design">
@@ -154,6 +181,9 @@ useHead(() => view.value?.Kind === 'product'
     </template>
     <!-- an unknown address, the design of its page never published in the site builder: the usual message -->
     <SfSection v-else-if="view?.Kind === 'notfound'" :section="{ Id: 'nf', Type: 'main_404', Settings: { PaddingTop: 64, PaddingBottom: 64, PaddingMobile: 60 }, Texts: {}, Blocks: [] }" :first="true" />
+    <!-- the blog and its articles, before their pages were ever published in the site builder -->
+    <SfSection v-else-if="view?.Kind === 'blog'" :section="{ Id: 'blog', Type: 'main_blog', Settings: { Width: 'page', PaddingTop: 40, PaddingBottom: 64, PaddingMobile: 60, Columns: 3 }, Texts: {}, Blocks: [] }" :first="true" />
+    <SfSection v-else-if="view?.Kind === 'blog_post'" :section="{ Id: 'blog_post', Type: 'main_blog_post', Settings: { Width: 'narrow', PaddingTop: 40, PaddingBottom: 64, PaddingMobile: 60 }, Texts: {}, Blocks: [] }" :first="true" />
     <!-- a page whose template was never published in the site builder still shows its text -->
     <SfSection v-else-if="view?.Page" :section="{ Id: 'page', Type: 'main_page', Settings: { ShowTitle: true, Width: 'narrow', PaddingTop: 48, PaddingBottom: 48, PaddingMobile: 60, TextSize: 15, TextLine: 1.7 }, Texts: {}, Blocks: [] }" />
     <div v-else class="sf-note"><h1>{{ site?.Name }}</h1><p>{{ w('Cette page n\'est pas encore publiée.') }}</p></div>

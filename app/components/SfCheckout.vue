@@ -96,7 +96,21 @@ function pickCarrier(carrier: any) {
 }
 async function pickRelay(point: any) { const answer = await send({ Action: 'carrier', IdCarrier: relayFor.value.IdCarrier, IdRelayPoint: point.Id }); if (answer && !answer.Error) { relayFor.value = null } }
 const mapUrl = (point: any) => 'https://www.openstreetmap.org/?mlat=' + point.Latitude + '&mlon=' + point.Longitude + '#map=17/' + point.Latitude + '/' + point.Longitude
-watch(relayFor, (now) => { document.documentElement.style.overflow = now ? 'hidden' : '' })
+// the map of the relay points (« Carte des points relais »): OpenStreetMap framing every point found, with a marker on the one hovered or chosen
+const mapOn = ref<any>(null)
+const placed = computed(() => relays.value.filter((p: any) => p.Latitude && p.Longitude))
+const relayMap = computed(() => {
+  if (options.value.RelayMap === false || !placed.value.length) { return '' }
+  const on = mapOn.value && placed.value.includes(mapOn.value) ? mapOn.value : (placed.value.find((p: any) => p.Id === state.value?.Cart?.IdRelayPoint) || placed.value[0])
+  const lats = placed.value.map((p: any) => p.Latitude), lons = placed.value.map((p: any) => p.Longitude)
+  const pad = 0.004, box = [Math.min(...lons) - pad, Math.min(...lats) - pad, Math.max(...lons) + pad, Math.max(...lats) + pad]
+  return 'https://www.openstreetmap.org/export/embed.html?bbox=' + box.map(n => n.toFixed(5)).join('%2C') + '&layer=mapnik&marker=' + on.Latitude + '%2C' + on.Longitude
+})
+// « L'adresse de livraison s'écrit dans un volet »: the form opens on the side, from a button
+const addressPanel = computed(() => options.value.AddressPanel === true)
+const addressOpen = ref(false)
+watch(editing, (now) => { if (!now) { addressOpen.value = false } })
+watch([relayFor, () => addressPanel.value && addressOpen.value], ([relay, address]) => { document.documentElement.style.overflow = relay || address ? 'hidden' : '' })
 onBeforeUnmount(() => { document.documentElement.style.overflow = '' })
 // address suggestions while typing (only when the site has a Google Places key: otherwise the field is a plain one)
 const suggestions = ref<any[]>([])
@@ -358,9 +372,14 @@ onMounted(async () => { await load(); await backFromAlma() })
           </form>
           <div v-else-if="!editing && state.Address" class="sf-co-card">
             <div><strong>{{ state.Address.Firstname }} {{ state.Address.Lastname }}</strong><span>{{ state.Customer.Email }}</span><span>{{ state.Address.Address1 }}<template v-if="state.Address.Address2">, {{ state.Address.Address2 }}</template></span><span>{{ state.Address.Postcode }} {{ state.Address.City }}, {{ state.Address.Country }}</span><span>{{ state.Address.MobilePhone }}</span></div>
-            <button type="button" class="sf-link" @click="editing = true">{{ w('Modifier') }}</button>
+            <button type="button" class="sf-link" @click="editing = true; addressOpen = true">{{ w('Modifier') }}</button>
           </div>
-          <form v-else class="sf-co-form" @submit.prevent="saveContact">
+          <div v-else-if="addressPanel && !addressOpen" class="sf-co-card"><button type="button" class="sf-btn is-outline" @click="addressOpen = true">{{ w('Saisir mon adresse de livraison') }}</button></div>
+          <div v-else :class="{ 'sf-drawer': addressPanel }" @keydown.esc="addressOpen = false">
+          <div v-if="addressPanel" class="sf-drawer-veil" @click="addressOpen = false" />
+          <aside :class="addressPanel ? 'sf-drawer-panel sf-co-address' : ''" :role="addressPanel ? 'dialog' : undefined" :aria-modal="addressPanel ? 'true' : undefined" :aria-label="addressPanel ? w('Adresse de livraison') : undefined">
+          <header v-if="addressPanel" class="sf-drawer-head"><h2>{{ w('Adresse de livraison') }}</h2><button type="button" :aria-label="w('Fermer')" @click="addressOpen = false">✕</button></header>
+          <form class="sf-co-form" @submit.prevent="saveContact">
             <label v-if="!state.Customer" class="is-wide">{{ w('Adresse e-mail') }}<input v-model="form.Email" type="email" autocomplete="email" required></label>
             <label>{{ w('Prénom') }}<input v-model="form.Firstname" type="text" autocomplete="given-name" maxlength="60" required></label>
             <label>{{ w('Nom') }}<input v-model="form.Lastname" type="text" autocomplete="family-name" maxlength="60" required></label>
@@ -376,8 +395,10 @@ onMounted(async () => { await load(); await backFromAlma() })
             <label>{{ w('Pays') }}<select v-model="form.CountryIsoCode" autocomplete="country" @change="changeCountry"><option v-for="country in state.Countries" :key="country.IsoCode" :value="country.IsoCode">{{ country.Name }}</option></select></label>
             <label>{{ w('Téléphone') }}<input v-model="form.MobilePhone" type="tel" autocomplete="tel" maxlength="30" required></label>
             <label v-if="!state.Customer && options.ShowNewsletter !== false" class="sf-check is-wide"><input v-model="wantNews" type="checkbox"><span>{{ w('Recevoir les nouveautés et les offres par e-mail') }}</span></label>
-            <div class="sf-co-actions is-wide"><button type="submit" class="sf-btn" :disabled="busy">{{ w(steps ? 'Continuer vers la livraison' : 'Valider mes coordonnées') }}</button><button v-if="identified" type="button" class="sf-link" @click="editing = false">{{ w('Annuler') }}</button></div>
+            <div class="sf-co-actions is-wide"><button type="submit" class="sf-btn" :disabled="busy">{{ w(steps ? 'Continuer vers la livraison' : 'Valider mes coordonnées') }}</button><button v-if="identified || addressPanel" type="button" class="sf-link" @click="editing = !identified; addressOpen = false">{{ w('Annuler') }}</button></div>
           </form>
+          </aside>
+          </div>
         </section>
 
         <!-- 2. the delivery methods of the country, by kind -->
@@ -521,7 +542,7 @@ onMounted(async () => { await load(); await backFromAlma() })
     <!-- the relay points of the chosen carrier -->
     <div v-if="relayFor" class="sf-drawer" @keydown.esc="relayFor = null">
       <div class="sf-drawer-veil" @click="relayFor = null" />
-      <aside ref="relayPanel" class="sf-drawer-panel sf-relays" role="dialog" aria-modal="true" :aria-label="w('Choisir un point relais')" tabindex="-1">
+      <aside ref="relayPanel" class="sf-drawer-panel sf-relays" :class="{ 'has-map': !!relayMap, 'is-wide': !!relayMap && options.Look === 'tabs' }" role="dialog" aria-modal="true" :aria-label="w('Choisir un point relais')" tabindex="-1">
         <header class="sf-drawer-head"><h2>{{ w('Choisir un point relais') }}</h2><button type="button" :aria-label="w('Fermer')" @click="relayFor = null">✕</button></header>
         <form class="sf-relays-near" @submit.prevent="loadRelays">
           <input v-model="relayNear.postcode" type="text" inputmode="numeric" maxlength="20" :placeholder="w('Code postal')" :aria-label="w('Code postal')" autocomplete="postal-code">
@@ -529,11 +550,13 @@ onMounted(async () => { await load(); await backFromAlma() })
           <button type="submit" class="sf-btn is-outline" :disabled="relayBusy">{{ w('Chercher') }}</button>
         </form>
         <p v-if="error" class="sf-cart-error" role="alert">{{ w(error) }}</p>
+        <div class="sf-relays-split">
+        <iframe v-if="relayMap && !relayBusy" class="sf-relays-map" :src="relayMap" :title="w('Carte des points relais')" loading="lazy" referrerpolicy="no-referrer" />
         <div class="sf-drawer-body">
           <p v-if="relayBusy" class="sf-muted">{{ w('Recherche des points relais…') }}</p>
           <p v-else-if="!relays.length" class="sf-muted">{{ w('Aucun point relais trouvé près de cette adresse.') }}</p>
           <ul v-else class="sf-relays-list">
-            <li v-for="point in relays" :key="point.Id" :class="{ 'is-on': state.Cart.IdRelayPoint === point.Id }">
+            <li v-for="point in relays" :key="point.Id" :class="{ 'is-on': state.Cart.IdRelayPoint === point.Id, 'is-map': mapOn === point }" @mouseenter="mapOn = point" @focusin="mapOn = point">
               <div class="sf-relays-top"><strong>{{ point.Name }}</strong><span v-if="point.Distance">{{ point.Distance >= 1000 ? (point.Distance / 1000).toFixed(1) + ' km' : point.Distance + ' m' }}</span></div>
               <div class="sf-relays-address">{{ point.Address }}<br>{{ point.Postcode }} {{ point.City }}</div>
               <div class="sf-relays-links">
@@ -544,6 +567,7 @@ onMounted(async () => { await load(); await backFromAlma() })
               <button type="button" class="sf-btn" :disabled="busy" @click="pickRelay(point)">{{ w('Choisir ce point relais') }}</button>
             </li>
           </ul>
+        </div>
         </div>
       </aside>
     </div>
