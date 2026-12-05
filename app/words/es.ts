@@ -459,6 +459,7 @@ export default {
   'Paiement : {a}': 'Pago: {a}',
   'Suivi': 'Seguimiento',
   'Suivre mon colis': 'Seguir mi paquete',
+  'Télécharger la facture': 'Descargar la factura',
   'Vous n\'êtes pas encore inscrit au programme de fidélité.': 'Aún no estás en el programa de fidelidad.',
   'Plus que {a} points pour obtenir le statut {b}': 'Te faltan {a} puntos para el estatus {b}',
   'Plus que {a} points avant la prochaine récompense !': '¡Te faltan {a} puntos para la próxima recompensa!',

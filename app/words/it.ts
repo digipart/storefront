@@ -459,6 +459,7 @@ export default {
   'Paiement : {a}': 'Pagamento: {a}',
   'Suivi': 'Tracciamento',
   'Suivre mon colis': 'Traccia il pacco',
+  'Télécharger la facture': 'Scarica la fattura',
   'Vous n\'êtes pas encore inscrit au programme de fidélité.': 'Non sei ancora iscritto al programma fedeltà.',
   'Plus que {a} points pour obtenir le statut {b}': 'Ancora {a} punti per lo status {b}',
   'Plus que {a} points avant la prochaine récompense !': 'Ancora {a} punti alla prossima ricompensa!',

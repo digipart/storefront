@@ -523,6 +523,7 @@ export default {
   'Paiement : {a}': 'Payment: {a}',
   'Suivi': 'Tracking',
   'Suivre mon colis': 'Track my parcel',
+  'Télécharger la facture': 'Download the invoice',
   'Vous n\'êtes pas encore inscrit au programme de fidélité.': 'You have not joined the loyalty programme yet.',
   'Plus que {a} points pour obtenir le statut {b}': '{a} more points to reach the {b} status',
   'Plus que {a} points avant la prochaine récompense !': '{a} more points before your next reward!',

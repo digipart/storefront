@@ -160,6 +160,7 @@ watch(() => [customer.value?.Email, props.section, props.id], open)
                   <a v-if="data.Order.Return.Url" :href="data.Order.Return.Url" target="_blank" rel="noopener" class="sf-btn">{{ w('Retourner un article') }}</a>
                 </template>
                 <a v-if="data.Order.TrackingUrl" :href="data.Order.TrackingUrl" target="_blank" rel="noopener" class="sf-btn is-outline">{{ w('Suivre mon colis') }}</a>
+                <a v-if="data.Order.InvoiceUrl" :href="data.Order.InvoiceUrl" target="_blank" rel="noopener" class="sf-btn is-outline">{{ w('Télécharger la facture') }}</a>
               </div>
             </div>
           </template>

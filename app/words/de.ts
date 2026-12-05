@@ -523,6 +523,7 @@ export default {
   'Paiement : {a}': 'Zahlung: {a}',
   'Suivi': 'Sendungsnummer',
   'Suivre mon colis': 'Paket verfolgen',
+  'Télécharger la facture': 'Rechnung herunterladen',
   'Vous n\'êtes pas encore inscrit au programme de fidélité.': 'Sie nehmen noch nicht am Treueprogramm teil.',
   'Plus que {a} points pour obtenir le statut {b}': 'Noch {a} Punkte bis zum Status {b}',
   'Plus que {a} points avant la prochaine récompense !': 'Noch {a} Punkte bis zur nächsten Prämie!',

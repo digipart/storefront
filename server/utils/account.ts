@@ -270,6 +270,8 @@ export async function readOrder(event: H3Event, lang: string, prefix: string, id
   if (!o || !o.IdOrder || o.status === 'error') { return null }   // not this customer's order, or no such order
   const where = (a: any) => (a && (a.Address1 || a.City) ? { Name: [a.Firstname, a.Lastname].filter(Boolean).join(' '), Company: String(a.Company || ''), Line: [a.Address1, a.Address2].filter(Boolean).join(', '), City: [a.Postcode, a.City].filter(Boolean).join(' '), Country: String(a.Country || '') } : null)
   const tracking = String(o.Shipping?.Tracking?.URL || '')
+  // the invoice link only when it carries a document token (A231: a day, this customer, documents only); an older Digipart puts the customer's permanent token in it, never given to the browser
+  const invoice = String(o.Invoice?.URL || '')
   return {
     Id: String(o.IdOrder), Date: String(o.DateAdd || ''), State: String(o.State?.Label || ''), Currency: String(o.Currency?.IsoCode || 'EUR'),
     Lines: (Array.isArray(o.Products) ? o.Products : []).map((p: any) => {
@@ -278,6 +280,7 @@ export async function readOrder(event: H3Event, lang: string, prefix: string, id
     }),
     Products: amount(o.Total?.Product?.TaxIncl), Shipping: amount(o.Total?.Shipping?.TaxIncl), Discount: amount(o.Total?.Discount?.TaxIncl), Paid: amount(o.Total?.Paid?.TaxIncl),
     Payment: String(o.Payment?.Name || ''), Carrier: String(o.Carrier?.Title || o.Carrier?.Name || ''), TrackingNumber: String(o.Shipping?.Tracking?.Number || ''), TrackingUrl: /^https:\/\//.test(tracking) ? tracking : '',
+    InvoiceUrl: /^https:\/\//.test(invoice) && /[?&][Tt]oken=dl1\.\d{9,11}\.[A-Za-z0-9_-]{43}(&|$)/.test(invoice) ? invoice : '',
     Return: returnOf(event, o, email), DeliveryAddress: where(o.Shipping?.Address), InvoiceAddress: where(o.Invoice?.Address),
   }
 }
