@@ -16,7 +16,7 @@ export default defineEventHandler(async (event) => {
   if (message.length < 10) { return { Done: false, Error: 'Votre message est trop court.' } }
   if (String(body?.Website ?? '') !== '') { return { Done: true, Error: '' } }
   // a few messages per address in ten minutes
-  const ip = getRequestIP(event, { xForwardedFor: true }) || 'unknown', now = Date.now()
+  const ip = visitorIp(event) || 'unknown', now = Date.now()
   const recent = (sent.get(ip) || []).filter(at => now - at < 10 * 60 * 1000)
   if (recent.length >= 4) { return { Done: false, Error: 'Vous avez déjà envoyé plusieurs messages : merci de patienter quelques minutes.' } }
   sent.set(ip, [...recent, now])

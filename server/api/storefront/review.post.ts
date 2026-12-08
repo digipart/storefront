@@ -13,7 +13,7 @@ export default defineEventHandler(async (event) => {
   const id = Number(body?.IdProduct), rating = note(body?.Rating)
   if (!Number.isInteger(id) || id <= 0) { return { Done: false, Error: 'Produit introuvable.' } }
   if (!rating) { return { Done: false, Error: 'Choisissez une note de 1 à 5.' } }
-  const ip = getRequestIP(event, { xForwardedFor: true }) || 'unknown', now = Date.now()
+  const ip = visitorIp(event) || 'unknown', now = Date.now()
   const recent = (sent.get(ip) || []).filter(at => now - at < 10 * 60 * 1000)
   if (recent.length >= 5) { return { Done: false, Error: 'Trop de demandes : merci de patienter quelques minutes.' } }
   sent.set(ip, [...recent, now])

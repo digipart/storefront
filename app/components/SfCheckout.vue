@@ -24,8 +24,12 @@ const form = reactive({ Email: '', Firstname: '', Lastname: '', Company: '', Add
 const login = reactive({ Email: '', Password: '' })
 const payment = ref(0)
 const steps = computed(() => state.value?.Mode === 'steps')
+// e-gift cards and digital products only: sent by e-mail, no delivery step
+const digital = computed(() => !!state.value?.Cart?.Digital)
+const stepList = computed(() => digital.value ? [{ n: 1, name: 'Coordonnées' }, { n: 3, name: 'Paiement' }] : [{ n: 1, name: 'Coordonnées' }, { n: 2, name: 'Livraison' }, { n: 3, name: 'Paiement' }])
 const identified = computed(() => !!state.value?.Customer && !!state.value?.Address)
-const types = computed(() => ['Home', 'RelayPoint', 'Store'].filter(type => (state.value?.Carriers || []).some((c: any) => c.Type === type)))
+// « Retrait en boutique » of the builder off: the pick-up methods of the country are not offered on this site
+const types = computed(() => ['Home', 'RelayPoint', 'Store'].filter(type => (type !== 'Store' || options.value.StorePickup !== false) && (state.value?.Carriers || []).some((c: any) => c.Type === type)))
 const typeLabel: Record<string, string> = { Home: 'À domicile', RelayPoint: 'En point relais', Store: 'En boutique' }
 const chosenCarrier = computed(() => (state.value?.Carriers || []).find((c: any) => c.IdCarrier === state.value?.Cart?.IdCarrier) || null)
 const openType = ref('')
@@ -41,6 +45,41 @@ function take(answer: any) {
   editing.value = !(answer.Customer && a)
   if (!openType.value || !types.value.includes(openType.value)) { openType.value = chosenCarrier.value?.Type || types.value[0] || '' }
   if (!answer.Payments.some((p: any) => p.IdPayment === payment.value && p.Available)) { payment.value = 0 }
+  if (answer.Billing) { billOpen.value = false }
+}
+// the invoice address: the delivery one unless the customer unticks the box, then another of their addresses or a new one (« Adresse de facturation différente » of the builder)
+const billOpen = ref(false)   // the box was unticked and no invoice address is saved yet
+const billEditing = ref(false)
+const billSame = computed(() => !state.value?.Billing && !billOpen.value)
+const billForm = reactive({ Firstname: '', Lastname: '', Company: '', Address1: '', Address2: '', Postcode: '', City: '', CountryIsoCode: 'FR', MobilePhone: '' })
+function fillBilling(from: any) { Object.assign(billForm, { Firstname: from?.Firstname || '', Lastname: from?.Lastname || '', Company: from?.Company || '', Address1: from?.Address1 || '', Address2: from?.Address2 || '', Postcode: from?.Postcode || '', City: from?.City || '', CountryIsoCode: from?.CountryIsoCode || form.CountryIsoCode, MobilePhone: from?.MobilePhone || '' }) }
+async function toggleBilling() {
+  if (billSame.value) { fillBilling({ Firstname: state.value?.Address?.Firstname, Lastname: state.value?.Address?.Lastname }); billOpen.value = true; billEditing.value = false; return }
+  if (state.value?.Billing) { const answer = await send({ Action: 'billing', Same: true }); if (!answer || answer.Error) { return } }
+  billOpen.value = false; billEditing.value = false
+}
+function editBilling() { fillBilling(state.value?.Billing); billEditing.value = true }
+async function pickBilling(address: any) { const answer = await send({ Action: 'billing', IdAddress: address.IdAddress }); if (answer && !answer.Error) { billOpen.value = false; billEditing.value = false } }
+async function saveBilling() { const answer = await send({ Action: 'billing', IdAddress: billEditing.value ? state.value?.Billing?.IdAddress || 0 : 0, Billing: { ...billForm } }); if (answer && !answer.Error) { billOpen.value = false; billEditing.value = false } }
+const billingFormShown = computed(() => (billOpen.value && !state.value?.Billing) || billEditing.value)
+// store pick-up: each « En boutique » method is a shop; whether the articles of the cart are there is asked when that kind is opened
+const pickupStock = ref<Record<string, string>>({})
+const pickupHours = ref(0)
+let pickupFor = ''
+async function loadPickupStock() {
+  const key = (state.value?.Cart?.Lines || []).map((l: any) => l.IdProductAttribute + 'x' + l.Quantity).join(',')
+  if (openType.value !== 'Store' || !key || key === pickupFor) { return }
+  pickupFor = key
+  try { pickupStock.value = (await $fetch<any>('/api/storefront/pickup', { query: query() })).Stores || {} } catch { pickupStock.value = {}; pickupFor = '' }
+}
+const pickupNote = (store: any) => ({ all: 'Tous vos articles sont en stock dans cette boutique', part: 'Une partie de vos articles est en stock dans cette boutique' } as Record<string, string>)[pickupStock.value[String(store?.Id)] || ''] || ''
+const pickupLine = (store: any) => [store.Address, [store.Postcode, store.City].filter(Boolean).join(' ')].filter(Boolean).join(', ')
+// what the trackers of the site are told of the order (app/composables/useTrack.ts): its start, the delivery chosen, the payment started
+const track = useTrack()
+const trackPay = () => track.paymentInfo(state.value?.Cart, String((state.value?.Payments || []).find((p: any) => p.IdPayment === payment.value)?.Code || (free.value ? 'FREE' : '')))
+if (import.meta.client) {
+  const stopBegin = watch(() => state.value?.Cart?.Count, (count) => { if (count) { track.beginCheckout(state.value.Cart); nextTick(() => stopBegin()) } }, { immediate: true })
+  watch(() => state.value?.Cart?.IdCarrier, (id, before) => { if (id && before !== undefined && id !== before) { track.shippingInfo(state.value.Cart, String(state.value.Cart.CarrierTitle || '')) } })
 }
 async function load(country = '') {
   try { take(await $fetch<any>('/api/storefront/checkout', { query: { ...query(), country } })) } catch { error.value = 'La page de commande ne répond pas, merci de réessayer.' }
@@ -60,7 +99,7 @@ async function saveContact() {
   const answer = await send({ Action: 'contact', ...form, IdAddress: state.value?.Address?.IdAddress || 0 })
   if (answer?.Code === 'login') { wantLogin.value = true; login.Email = form.Email }
   if (answer && !answer.Error && wantNews.value && form.Email) { $fetch('/api/storefront/newsletter', { method: 'POST', query: { lang: lang.value }, body: { Email: form.Email, Website: '' } }).catch(() => {}); wantNews.value = false }
-  if (answer && !answer.Error && steps.value) { step.value = 2 }
+  if (answer && !answer.Error && steps.value) { step.value = digital.value ? 3 : 2 }
 }
 // a promo code changes the cart: the order page is read again with it
 async function applyPromo() { if (promo.value.trim() && await addCode(promo.value.trim())) { promo.value = ''; await load(form.CountryIsoCode) } }
@@ -162,10 +201,10 @@ async function giftCall(body: Record<string, unknown>) {
 }
 const addGift = () => giftCall({ Action: 'gift-add', ...giftForm })
 const removeGift = (id: number) => giftCall({ Action: 'gift-remove', Id: id })
-const free = computed(() => !!state.value?.Cart?.Count && !!state.value?.Cart?.IdCarrier && Math.round(leftToPay.value * 100) <= 0 && (Number(state.value.Cart.Discount) > 0 || giftCards.value.length > 0))
+const free = computed(() => !!state.value?.Cart?.Count && (digital.value || !!state.value?.Cart?.IdCarrier) && Math.round(leftToPay.value * 100) <= 0 && (Number(state.value.Cart.Discount) > 0 || giftCards.value.length > 0))
 const method = computed(() => (state.value?.Payments || []).find((p: any) => p.IdPayment === payment.value) || null)
 const byCard = computed(() => !free.value && method.value?.Provider === 'Stripe' && !!state.value?.Pay?.Stripe)
-const ready = computed(() => identified.value && !editing.value && !!state.value?.Cart?.IdCarrier && !(chosenCarrier.value?.Type === 'RelayPoint' && !state.value?.Cart?.Relay))
+const ready = computed(() => identified.value && !editing.value && !billingFormShown.value && (digital.value || (!!state.value?.Cart?.IdCarrier && !(chosenCarrier.value?.Type === 'RelayPoint' && !state.value?.Cart?.Relay))))
 const cardBox = ref<HTMLElement | null>(null)
 const cardReady = ref(false)
 const paying = ref(false)
@@ -190,7 +229,7 @@ async function mountCard() {
   try {
     await loadStripe()
     stripe = stripe || (window as any).Stripe(state.value.Pay.Stripe.PublicKey, { locale: lang.value })
-    const a = state.value?.Address
+    const a = state.value?.Billing || state.value?.Address
     elements = stripe.elements({ mode: 'payment', amount: amountNow(), currency: String(state.value.Cart.Currency || 'EUR').toLowerCase(), paymentMethodTypes: ['card'], appearance: { theme: 'stripe', variables: { borderRadius: '2px', fontSizeBase: '15px' } } })
     cardElement = elements.create('payment', { defaultValues: { billingDetails: { name: a ? a.Firstname + ' ' + a.Lastname : '', email: state.value?.Customer?.Email || '', address: { country: a?.CountryIsoCode || form.CountryIsoCode, postal_code: a?.Postcode || '' } } } })
     cardElement.on('ready', () => { cardReady.value = true })
@@ -202,6 +241,7 @@ async function pay() {
   if (paying.value || !ready.value || !byCard.value || !elements) { return }
   paying.value = true
   payError.value = ''
+  trackPay()
   try {
     const checked = await elements.submit()
     if (checked.error) { payError.value = checked.error.message || 'Vérifiez les informations de votre carte.'; return }
@@ -219,6 +259,7 @@ async function orderFree() {
   if (paying.value || !ready.value) { return }
   paying.value = true
   payError.value = ''
+  trackPay()
   try {
     const before = String(state.value?.LastOrder || '')
     const answer = await $fetch<any>('/api/storefront/pay', { method: 'POST', query: query(), body: { Free: true } })
@@ -268,6 +309,7 @@ async function payAlma() {
   if (paying.value || !ready.value || !byAlma.value) { return }
   paying.value = true
   payError.value = ''
+  trackPay()
   let leaving = false
   try {
     const answer = await $fetch<any>('/api/storefront/pay', { method: 'POST', query: query(), body: { Action: 'alma-create', IdPayment: payment.value, CountryIsoCode: form.CountryIsoCode } })
@@ -312,6 +354,7 @@ async function mountPaypal() {
       style: { layout: 'horizontal', color: 'black', shape: 'rect', label: 'paypal', tagline: false, height: 48 },   // black, square corners: the buttons of the theme
       onClick: (_data: any, actions: any) => { payError.value = ''; return ready.value ? actions.resolve() : actions.reject() },
       createOrder: async () => {
+        trackPay()
         const answer = await call({ Action: 'paypal-create' })
         if (answer.Error || !answer.PaypalOrder) { payError.value = answer.Error || 'Le paiement n\'a pas pu être préparé, merci de réessayer.'; throw new Error('paypal-create') }
         try { sessionStorage.setItem('sf-order-before', String(state.value?.LastOrder || '')) } catch { /* the confirmation page then shows no order number */ }
@@ -339,6 +382,11 @@ onBeforeUnmount(unmountPaypal)
 const changeCountry = () => { if (!identified.value) { load(form.CountryIsoCode) } }
 const show = (n: number) => !steps.value || step.value === n
 const locked = (n: number) => !steps.value && n > 1 && !identified.value
+watch([openType, () => state.value?.Cart?.Count], loadPickupStock)
+// the shop the order is picked up in, for the confirmation page
+watch(() => chosenCarrier.value?.Store || null, (store) => {
+  try { if (store) { sessionStorage.setItem('sf-order-pickup', JSON.stringify({ Name: store.Name, Address: pickupLine(store) })) } else if (state.value) { sessionStorage.removeItem('sf-order-pickup') } } catch { /* the confirmation page then does not name the shop */ }
+})
 onMounted(async () => { await load(); await backFromAlma() })
 </script>
 
@@ -349,13 +397,13 @@ onMounted(async () => { await load(); await backFromAlma() })
     <div v-else-if="state" class="sf-co-grid">
       <div class="sf-co-main">
         <ol v-if="steps" class="sf-co-steps" :aria-label="w('Étapes de la commande')">
-          <li v-for="(name, index) in ['Coordonnées', 'Livraison', 'Paiement']" :key="name" :class="{ 'is-on': step === index + 1, 'is-done': step > index + 1 }">
-            <button type="button" :disabled="index + 1 > step || (index > 0 && !identified)" :aria-current="step === index + 1 ? 'step' : undefined" @click="step = index + 1"><span>{{ index + 1 }}</span>{{ w(name) }}</button>
+          <li v-for="(s, index) in stepList" :key="s.name" :class="{ 'is-on': step === s.n, 'is-done': step > s.n }">
+            <button type="button" :disabled="s.n > step || (index > 0 && !identified)" :aria-current="step === s.n ? 'step' : undefined" @click="step = s.n"><span>{{ index + 1 }}</span>{{ w(s.name) }}</button>
           </li>
         </ol>
         <p v-if="error" class="sf-cart-error" role="alert">{{ w(error) }}</p>
         <!-- the express payment (Apple Pay, Google Pay): not with a gift card on the cart (a wallet pays one amount), nor for an order with nothing to pay -->
-        <LazySfExpress v-if="options.ShowExpress !== false && state.Pay?.Stripe && !giftCards.length && !free && (!steps || step === 1)" :state="state" @changed="load(form.CountryIsoCode)" />
+        <LazySfExpress v-if="options.ShowExpress !== false && state.Pay?.Stripe && !giftCards.length && !free && !digital && (!steps || step === 1)" :state="state" @changed="load(form.CountryIsoCode)" />
 
         <!-- 1. who orders, and where to deliver -->
         <section v-show="show(1)" class="sf-co-block" aria-labelledby="sf-co-1">
@@ -374,11 +422,38 @@ onMounted(async () => { await load(); await backFromAlma() })
             <div><strong>{{ state.Address.Firstname }} {{ state.Address.Lastname }}</strong><span>{{ state.Customer.Email }}</span><span>{{ state.Address.Address1 }}<template v-if="state.Address.Address2">, {{ state.Address.Address2 }}</template></span><span>{{ state.Address.Postcode }} {{ state.Address.City }}, {{ state.Address.Country }}</span><span>{{ state.Address.MobilePhone }}</span></div>
             <button type="button" class="sf-link" @click="editing = true; addressOpen = true">{{ w('Modifier') }}</button>
           </div>
+          <!-- the invoice address: the delivery one, or another one -->
+          <div v-if="options.SeparateBilling !== false && !digital && !editing && state.Address && !(wantLogin && !state.Customer)" class="sf-co-billing">
+            <label class="sf-check"><input type="checkbox" :checked="billSame" :disabled="busy" @change="toggleBilling"><span>{{ w('Utiliser cette adresse pour la facturation') }}</span></label>
+            <template v-if="!billSame">
+              <h3 class="sf-co-billing-title">{{ w('Adresse de facturation') }}</h3>
+              <div v-if="state.Billing && !billEditing" class="sf-co-card">
+                <div><strong>{{ state.Billing.Firstname }} {{ state.Billing.Lastname }}</strong><span v-if="state.Billing.Company">{{ state.Billing.Company }}</span><span>{{ state.Billing.Address1 }}<template v-if="state.Billing.Address2">, {{ state.Billing.Address2 }}</template></span><span>{{ state.Billing.Postcode }} {{ state.Billing.City }}, {{ state.Billing.Country }}</span></div>
+                <button type="button" class="sf-link" @click="editBilling">{{ w('Modifier') }}</button>
+              </div>
+              <template v-else>
+                <ul v-if="!billEditing && state.Addresses?.length" class="sf-co-billing-list">
+                  <li v-for="other in state.Addresses" :key="other.IdAddress"><span><strong>{{ other.Firstname }} {{ other.Lastname }}</strong> · {{ other.Address1 }}, {{ other.Postcode }} {{ other.City }}</span><button type="button" class="sf-link" :disabled="busy" @click="pickBilling(other)">{{ w('Utiliser cette adresse') }}</button></li>
+                </ul>
+                <form class="sf-co-form" @submit.prevent="saveBilling">
+                  <label>{{ w('Prénom') }}<input v-model="billForm.Firstname" type="text" autocomplete="billing given-name" maxlength="60" required></label>
+                  <label>{{ w('Nom') }}<input v-model="billForm.Lastname" type="text" autocomplete="billing family-name" maxlength="60" required></label>
+                  <label class="is-wide">{{ w('Société (facultatif)') }}<input v-model="billForm.Company" type="text" autocomplete="billing organization" maxlength="100"></label>
+                  <label class="is-wide">{{ w('Adresse') }}<input v-model="billForm.Address1" type="text" autocomplete="billing address-line1" maxlength="150" required></label>
+                  <label class="is-wide">{{ w('Complément d\'adresse (facultatif)') }}<input v-model="billForm.Address2" type="text" autocomplete="billing address-line2" maxlength="150"></label>
+                  <label>{{ w('Code postal') }}<input v-model="billForm.Postcode" type="text" autocomplete="billing postal-code" maxlength="20" required></label>
+                  <label>{{ w('Ville') }}<input v-model="billForm.City" type="text" autocomplete="billing address-level2" maxlength="100" required></label>
+                  <label class="is-wide">{{ w('Pays') }}<select v-model="billForm.CountryIsoCode" autocomplete="billing country"><option v-for="country in state.Countries" :key="country.IsoCode" :value="country.IsoCode">{{ country.Name }}</option></select></label>
+                  <div class="sf-co-actions is-wide"><button type="submit" class="sf-btn" :disabled="busy">{{ w('Enregistrer l\'adresse de facturation') }}</button><button type="button" class="sf-link" @click="billEditing ? billEditing = false : toggleBilling()">{{ w('Annuler') }}</button></div>
+                </form>
+              </template>
+            </template>
+          </div>
           <div v-else-if="addressPanel && !addressOpen" class="sf-co-card"><button type="button" class="sf-btn is-outline" @click="addressOpen = true">{{ w('Saisir mon adresse de livraison') }}</button></div>
           <div v-else :class="{ 'sf-drawer': addressPanel }" @keydown.esc="addressOpen = false">
           <div v-if="addressPanel" class="sf-drawer-veil" @click="addressOpen = false" />
           <aside :class="addressPanel ? 'sf-drawer-panel sf-co-address' : ''" :role="addressPanel ? 'dialog' : undefined" :aria-modal="addressPanel ? 'true' : undefined" :aria-label="addressPanel ? w('Adresse de livraison') : undefined">
-          <header v-if="addressPanel" class="sf-drawer-head"><h2>{{ w('Adresse de livraison') }}</h2><button type="button" :aria-label="w('Fermer')" @click="addressOpen = false">✕</button></header>
+          <header v-if="addressPanel" class="sf-drawer-head"><h2>{{ w(digital ? 'Adresse de facturation' : 'Adresse de livraison') }}</h2><button type="button" :aria-label="w('Fermer')" @click="addressOpen = false">✕</button></header>
           <form class="sf-co-form" @submit.prevent="saveContact">
             <label v-if="!state.Customer" class="is-wide">{{ w('Adresse e-mail') }}<input v-model="form.Email" type="email" autocomplete="email" required></label>
             <label>{{ w('Prénom') }}<input v-model="form.Firstname" type="text" autocomplete="given-name" maxlength="60" required></label>
@@ -402,19 +477,31 @@ onMounted(async () => { await load(); await backFromAlma() })
         </section>
 
         <!-- 2. the delivery methods of the country, by kind -->
-        <section v-show="show(2)" class="sf-co-block" :class="{ 'is-locked': locked(2) }" aria-labelledby="sf-co-2">
+        <section v-if="!digital" v-show="show(2)" class="sf-co-block" :class="{ 'is-locked': locked(2) }" aria-labelledby="sf-co-2">
           <div class="sf-co-head"><h2 id="sf-co-2">{{ w('Mode de livraison') }}</h2></div>
           <p v-if="!state.Carriers.length" class="sf-muted">{{ w('Aucun mode de livraison pour ce pays pour le moment.') }}</p>
           <div v-else class="sf-co-types">
             <div v-for="type in types" :key="type" class="sf-co-type" :class="{ 'is-open': openType === type }">
               <button type="button" class="sf-co-type-head" :aria-expanded="openType === type" @click="openType = type"><span class="sf-radio" :class="{ 'is-on': openType === type }" />{{ w(typeLabel[type]) }}</button>
               <div v-if="openType === type" class="sf-co-options">
-                <button v-for="carrier in state.Carriers.filter((c: any) => c.Type === type)" :key="carrier.IdCarrier" type="button" class="sf-co-option" :class="{ 'is-on': state.Cart.IdCarrier === carrier.IdCarrier }" :aria-pressed="state.Cart.IdCarrier === carrier.IdCarrier" :disabled="busy || locked(2)" @click="pickCarrier(carrier)">
-                  <span class="sf-co-option-main"><strong>{{ carrier.Title }}</strong><small>{{ carrier.Description }}</small>
+                <template v-for="carrier in state.Carriers.filter((c: any) => c.Type === type)" :key="carrier.IdCarrier">
+                <button type="button" class="sf-co-option" :class="{ 'is-on': state.Cart.IdCarrier === carrier.IdCarrier, 'has-more': !!carrier.Store }" :aria-pressed="state.Cart.IdCarrier === carrier.IdCarrier" :disabled="busy || locked(2)" @click="pickCarrier(carrier)">
+                  <span class="sf-co-option-main"><strong>{{ carrier.Store?.Name || carrier.Title }}</strong><small v-if="carrier.Store">{{ pickupLine(carrier.Store) }}</small><small>{{ carrier.Description }}</small>
+                    <small v-if="carrier.Store && pickupNote(carrier.Store)" class="sf-co-pickup-stock">{{ w(pickupNote(carrier.Store)) }}</small>
                     <small v-if="state.Cart.IdCarrier === carrier.IdCarrier && state.Cart.Relay" class="sf-co-relay"><b>{{ state.Cart.Relay.Name }}</b> · {{ state.Cart.Relay.Address }} · <u>{{ w('Choisir un autre relais') }}</u></small>
                     <small v-else-if="carrier.Type === 'RelayPoint'"><u>{{ w('Choisir un point relais') }}</u></small></span>
-                  <span class="sf-co-option-side"><strong>{{ carrier.Price ? money(taxExcl ? carrier.PriceTaxExcl : carrier.Price, state.Cart.Currency, lang) : w('Livraison gratuite') }}</strong><small v-if="carrier.Date">{{ w('Livraison estimée : {a}', { a: carrier.Date }) }}</small></span>
+                  <span class="sf-co-option-side"><strong>{{ carrier.Price ? money(taxExcl ? carrier.PriceTaxExcl : carrier.Price, state.Cart.Currency, lang) : w(carrier.Store ? 'Gratuit' : 'Livraison gratuite') }}</strong><small v-if="carrier.Date">{{ w(carrier.Store ? 'Disponible à partir du {a}' : 'Livraison estimée : {a}', { a: carrier.Date }) }}</small></span>
                 </button>
+                <!-- the shop of a pick-up method: its opening hours, its phone, the way there -->
+                <div v-if="carrier.Store && (carrier.Store.Hours.length || carrier.Store.MapUrl || carrier.Store.Phone)" class="sf-co-pickup">
+                  <div class="sf-relays-links">
+                    <button v-if="carrier.Store.Hours.length" type="button" class="sf-link" :aria-expanded="pickupHours === carrier.IdCarrier" @click="pickupHours = pickupHours === carrier.IdCarrier ? 0 : carrier.IdCarrier">{{ w('Horaires') }}</button>
+                    <a v-if="carrier.Store.MapUrl" :href="carrier.Store.MapUrl" target="_blank" rel="noopener" class="sf-link">{{ w('Voir sur la carte') }}</a>
+                    <a v-if="carrier.Store.Phone" :href="'tel:' + carrier.Store.Phone.replace(/[^+0-9]/g, '')" class="sf-link">{{ carrier.Store.Phone }}</a>
+                  </div>
+                  <dl v-if="pickupHours === carrier.IdCarrier" class="sf-relays-hours"><template v-for="line in carrier.Store.Hours" :key="line.Day"><dt>{{ w(line.Day) }}</dt><dd>{{ line.Text }}</dd></template></dl>
+                </div>
+                </template>
               </div>
             </div>
           </div>
@@ -511,7 +598,9 @@ onMounted(async () => { await load(); await backFromAlma() })
         </template>
         <div class="sf-total-row"><span>{{ w('Articles ({a})', { a: total.Count }) }}</span><span>{{ money(taxExcl ? total.ProductsTaxExcl : total.Products, total.Currency, lang) }}</span></div>
         <div v-if="total.Discount" class="sf-total-row"><span>{{ w('Réduction') }}</span><span>−{{ money(total.Discount, total.Currency, lang) }}</span></div>
-        <div class="sf-total-row"><span>{{ w('Livraison') }}<small v-if="total.CarrierTitle"> ({{ total.CarrierTitle }})</small></span><span>{{ total.IdCarrier ? (total.Shipping ? money(total.Shipping, total.Currency, lang) : w('Livraison gratuite')) : w('À choisir') }}</span></div>
+        <div v-if="digital" class="sf-total-row"><span>{{ w('Livraison') }}</span><span>{{ w('Envoi par e-mail') }}</span></div>
+        <div v-else class="sf-total-row"><span>{{ w(chosenCarrier?.Store ? 'Retrait en boutique' : 'Livraison') }}<small v-if="chosenCarrier?.Store"> ({{ chosenCarrier.Store.Name }})</small><small v-else-if="total.CarrierTitle"> ({{ total.CarrierTitle }})</small></span><span>{{ total.IdCarrier ? (total.Shipping ? money(total.Shipping, total.Currency, lang) : w('Livraison gratuite')) : w('À choisir') }}</span></div>
+        <p v-if="chosenCarrier?.Store" class="sf-total-note sf-co-pickup-where">{{ pickupLine(chosenCarrier.Store) }}</p>
         <template v-if="taxExcl">
           <div class="sf-total-row"><span>{{ w('Total H.T.') }}</span><span>{{ money(total.ToPayTaxExcl, total.Currency, lang) }}</span></div>
           <div class="sf-total-row"><span>{{ w('TVA') }}</span><span>{{ money(total.ToPay - total.ToPayTaxExcl, total.Currency, lang) }}</span></div>

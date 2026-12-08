@@ -14,8 +14,7 @@ const when = (value: string) => { try { return new Intl.DateTimeFormat(site.valu
     <p v-if="s.ShowExcerpt !== false && post.Excerpt" class="sf-blog-post-lead">{{ post.Excerpt }}</p>
     <p class="sf-muted"><template v-if="post.Author">{{ w('Par {a}', { a: post.Author }) }} · </template><time v-if="post.Date" :datetime="post.Date">{{ when(post.Date) }}</time></p>
     <img v-if="s.ShowCover !== false && post.Cover" :src="post.Cover" alt="" class="sf-blog-post-cover" fetchpriority="high" decoding="async">
-    <!-- eslint-disable-next-line vue/no-v-html : the HTML of an article is cleaned by Digipart (an allow-list of tags) when it is saved and again when the API gives it -->
-    <div class="sf-rte sf-blog-post-text" v-html="post.Content" />
+    <SfRich class="sf-blog-post-text" :html="post.Content" :products="post.RichProducts" />
     <section v-if="s.ShowProducts !== false && post.Products?.length" class="sf-blog-post-products">
       <h2 class="sf-h">{{ w('Les pièces de l\'article') }}</h2>
       <div class="sf-blog-products"><SfProductCard v-for="p in post.Products" :key="p.Id" :product="p" images="hover" /></div>

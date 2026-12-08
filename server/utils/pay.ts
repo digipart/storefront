@@ -98,7 +98,7 @@ export async function startStripe(event: H3Event, body: any, lang: string): Prom
   const products: any[] = (Array.isArray(raw.Products) ? raw.Products : []).filter((line: any) => Number(line.IdProduct) > 0 && Number(line.Quantity) > 0)
   if (!products.length) { return { error: 'Votre panier est vide.' } }
   const carrier = raw.Shipping?.Carrier
-  if (!Number(carrier?.IdCarrier)) { return { error: 'Choisissez un mode de livraison.' } }
+  if (!digitalCart(raw) && !Number(carrier?.IdCarrier)) { return { error: 'Choisissez un mode de livraison.' } }   // nothing is shipped for a digital cart
   const toPay = number(raw.Total?.ToPay?.TaxIncl)
   // the method must be one of the country, run by Stripe, and allowed for this amount
   const idPayment = Math.floor(number(body?.IdPayment))
@@ -124,7 +124,8 @@ export async function startStripe(event: H3Event, body: any, lang: string): Prom
   const [keptCart, keptSecret] = kept.split(':')
   const intent = await cartCall(event, 'POST', 'payment/stripe/intent', {
     Amount: bank, CurrencyIsoCode: currency, PaymentMethodTypes: 'card', Email: String(customer.Email || ''), Firstname: address.Firstname, Lastname: address.Lastname, IdCart: id,
-    IdCarrier: Number(carrier.IdCarrier), IdRelayPoint: String(carrier.IdRelayPoint || ''),
+    IdCarrier: Number(carrier?.IdCarrier || 0), IdRelayPoint: String(carrier?.IdRelayPoint || ''),
+    IsDigital: digitalCart(raw) ? 1 : '',
     ClientSecret: Number(keptCart) === id && /^pi_[A-Za-z0-9]+_secret_[A-Za-z0-9]+$/.test(keptSecret || '') ? keptSecret : '',
   })
   const clientSecret = String(intent?.ClientSecret || '')
@@ -133,11 +134,11 @@ export async function startStripe(event: H3Event, body: any, lang: string): Prom
   const kinds = [codes.length ? 'PromoCode' : '', raw.Discounts?.CartRules && (!Array.isArray(raw.Discounts.CartRules) || raw.Discounts.CartRules.length) ? 'CartRule' : ''].filter(Boolean).join(',')
   // what the order will hold, as the notification of the payment reads it: everything comes from the cart of Digipart
   const data = {
-    IdCarrier: Number(carrier.IdCarrier), IdAddress: address.IdAddress, IdAddressInvoice: address.IdAddress,
+    IdCarrier: Number(carrier?.IdCarrier || 0), IdAddress: address.IdAddress, IdAddressInvoice: billingOf(list, address)?.IdAddress || address.IdAddress,
     ConversionRate: number(raw.Currency?.ConversionRate) || 1, IdCurrency: Number(raw.Currency?.IdCurrency || 0) || undefined, CurrencyIsoCode: currency,
     ProductTaxRate: raw.Country?.TaxRate, ShippingTaxRate: raw.Country?.TaxRate,
     TotalPaidTaxExcl: number(raw.Total?.ToPay?.TaxExcl), TotalPaidTaxIncl: toPay,
-    ShippingCostTaxExcl: number(carrier.Price?.TaxExcl), ShippingCostTaxIncl: number(carrier.Price?.TaxIncl),
+    ShippingCostTaxExcl: number(carrier?.Price?.TaxExcl), ShippingCostTaxIncl: number(carrier?.Price?.TaxIncl),
     TotalDiscountTaxExcl: number(raw.Total?.Discount?.TaxExcl), TotalDiscountTaxIncl: number(raw.Total?.Discount?.TaxIncl),
     DiscountName: kinds, DiscountTypes: kinds, PromoCodes: codes.map((code: any) => String(code.Code || '')).filter(Boolean).join(','), UsesPromoCode: kinds !== '',
     TotalProductTaxExcl: number(raw.Total?.Product?.TaxExcl), TotalProductTaxIncl: number(raw.Total?.Product?.TaxIncl),
@@ -184,7 +185,7 @@ export async function startFree(event: H3Event, lang: string, held?: { left: num
   const products: any[] = (Array.isArray(raw.Products) ? raw.Products : []).filter((line: any) => Number(line.IdProduct) > 0 && Number(line.Quantity) > 0)
   if (!products.length) { return { error: 'Votre panier est vide.' } }
   const carrier = raw.Shipping?.Carrier
-  if (!Number(carrier?.IdCarrier)) { return { error: 'Choisissez un mode de livraison.' } }
+  if (!digitalCart(raw) && !Number(carrier?.IdCarrier)) { return { error: 'Choisissez un mode de livraison.' } }   // nothing is shipped for a digital cart
   // nothing left to pay only when a discount really covers everything, or when the gift cards of the cart do (they are debited now)
   if (!(number(raw.Total?.Product?.TaxIncl) > 0) || !raw.Total?.ToPay) { return { error: 'Le montant de votre commande n\'a pas pu être calculé, merci de réessayer.' } }
   const due = cents(number(raw.Total.ToPay.TaxIncl))
@@ -192,8 +193,8 @@ export async function startFree(event: H3Event, lang: string, held?: { left: num
   if (due > 0 && (!gift || gift.left > 0)) { if (gift) { await releaseGiftCards(event) } return { error: 'Cette commande n\'est pas gratuite : choisissez un moyen de paiement.' } }
   if (due <= 0 && !(number(raw.Total?.Discount?.TaxIncl) > 0)) { return { error: 'Cette commande n\'est pas gratuite : choisissez un moyen de paiement.' } }
   const made = await cartCall(event, 'POST', 'payment/digipart/create', {
-    IdCart: id, CurrencyIsoCode: String(raw.Currency?.IsoCode || 'EUR'), TotalToPayTaxIncl: 0, LanguageIsoCode: upper, IdAddress: address.IdAddress, IdAddressInvoice: address.IdAddress,
-    IdCarrier: Number(carrier.IdCarrier), IdRelayPoint: String(carrier.IdRelayPoint || ''),
+    IdCart: id, CurrencyIsoCode: String(raw.Currency?.IsoCode || 'EUR'), TotalToPayTaxIncl: 0, LanguageIsoCode: upper, IdAddress: address.IdAddress, IdAddressInvoice: billingOf(list, address)?.IdAddress || address.IdAddress,
+    IdCarrier: Number(carrier?.IdCarrier || 0), IdRelayPoint: String(carrier?.IdRelayPoint || ''),
   })
   if (!made?.IdOrder) { if (gift) { await releaseGiftCards(event) } return { error: 'Votre commande n\'a pas pu être enregistrée, merci de réessayer.' } }
   forgetPayment(event)
@@ -225,7 +226,7 @@ async function paypalReady(event: H3Event, body: any, lang: string): Promise<{ e
     cartCall(event, 'GET', 'payment/methods', { IdAddress: address.IdAddress, LanguageIsoCode: upper }),
   ])
   if (!raw || !raw.IdCart || raw.status === 'error' || Number(raw.IdCart) !== id) { return { error: 'Votre panier n\'a pas pu être lu, merci de réessayer.', ...none } }
-  if (!Number(raw.Shipping?.Carrier?.IdCarrier)) { return { error: 'Choisissez un mode de livraison.', ...none } }
+  if (!digitalCart(raw) && !Number(raw.Shipping?.Carrier?.IdCarrier)) { return { error: 'Choisissez un mode de livraison.', ...none } }
   const toPay = number(raw.Total?.ToPay?.TaxIncl)
   const method = (Array.isArray(methods?.PaymentMethods) ? methods.PaymentMethods : []).find((p: any) => Number(p.IdPayment) === Math.floor(number(body?.IdPayment)))
   if (!method || String(method.PaymentProvider || '') !== 'Paypal') { return { error: 'Ce moyen de paiement n\'est pas disponible.', ...none } }
@@ -295,6 +296,7 @@ export async function startAlma(event: H3Event, body: any, lang: string, prefix:
   ])
   if (!raw || !raw.IdCart || raw.status === 'error' || Number(raw.IdCart) !== id) { return { error: 'Votre panier n\'a pas pu être lu, merci de réessayer.' } }
   const carrier = raw.Shipping?.Carrier
+  if (digitalCart(raw)) { return { error: 'Le paiement en plusieurs fois n\'est pas proposé pour une commande sans livraison.' } }   // Alma asks for a delivery method
   if (!Number(carrier?.IdCarrier)) { return { error: 'Choisissez un mode de livraison.' } }
   const toPay = number(raw.Total?.ToPay?.TaxIncl)
   const idPayment = Math.floor(number(body?.IdPayment))
@@ -307,7 +309,7 @@ export async function startAlma(event: H3Event, body: any, lang: string, prefix:
   const kinds = [codes.length ? 'PromoCode' : '', raw.Discounts?.CartRules && (!Array.isArray(raw.Discounts.CartRules) || raw.Discounts.CartRules.length) ? 'CartRule' : ''].filter(Boolean).join(',')
   // the totals of the order, as the cart of Digipart gives them; its lines, its customer and its amount to pay are read by Digipart itself
   const data = {
-    DiscountName: kinds, ShippingCostTaxExcl: number(carrier.Price?.TaxExcl), TotalDiscountTaxExcl: number(raw.Total?.Discount?.TaxExcl), TotalDiscountTaxIncl: number(raw.Total?.Discount?.TaxIncl),
+    DiscountName: kinds, ShippingCostTaxExcl: number(carrier?.Price?.TaxExcl), TotalDiscountTaxExcl: number(raw.Total?.Discount?.TaxExcl), TotalDiscountTaxIncl: number(raw.Total?.Discount?.TaxIncl),
     TotalProductTaxExcl: number(raw.Total?.Product?.TaxExcl), TotalPaidTaxExcl: number(raw.Total?.ToPay?.TaxExcl), TotalPaidTaxIncl: toPay,
   }
   const url = getRequestURL(event, { xForwardedHost: true, xForwardedProto: true })

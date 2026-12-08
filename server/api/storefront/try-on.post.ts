@@ -13,7 +13,7 @@ export default defineEventHandler(async (event) => {
   if (idProduct < 1) { return { Status: 'failed', Reason: 'product' } }
   if (!photo || photo.data.length === 0 || photo.data.length > MAX || !['image/jpeg', 'image/png', 'image/webp'].includes(String(photo.type))) { return { Status: 'failed', Reason: 'photo' } }
   const answer = await tryOnCall(event, { IdProduct: String(idProduct) }, { data: photo.data, type: String(photo.type) }, {
-    Visitor: tryOnVisit(event), IP: getRequestIP(event, { xForwardedFor: true }) || '', TurnstileToken: field('TurnstileToken'), Website: '',
+    Visitor: tryOnVisit(event), IP: visitorIp(event) || '', TurnstileToken: field('TurnstileToken'), Website: '',
   })
   return tryOnAnswer(answer)
 })

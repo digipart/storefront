@@ -1,0 +1,13 @@
+/* The cookie banner of the site (SfConsent.vue): colours and shapes of the theme. */
+.sf-consent { position: fixed; z-index: 900; left: 16px; right: 16px; bottom: 16px; max-width: 760px; margin: 0 auto; display: grid; gap: 14px; padding: 20px 22px; background: var(--t-bg, #fff); color: var(--t-text, #1e2129); border: 1px solid var(--t-line, #e0e0e0); border-radius: var(--t-card-radius, 0); box-shadow: 0 12px 40px rgba(0, 0, 0, .16); font-size: 14px; outline: 0; }
+.sf-consent-text strong { display: block; margin-bottom: 4px; font-family: var(--t-font-heading, inherit); font-size: 16px; }
+.sf-consent-text p { margin: 0; opacity: .82; }
+.sf-consent-rows { display: grid; gap: 10px; padding: 12px 0; border-top: 1px solid var(--t-line, #e0e0e0); border-bottom: 1px solid var(--t-line, #e0e0e0); }
+.sf-consent-rows label { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+.sf-consent-rows input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--t-btn, #1e2129); }
+.sf-consent-rows span { display: grid; gap: 1px; opacity: .9; }
+.sf-consent-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.sf-consent-actions .sf-btn { padding: 9px 18px; font-size: 13px; cursor: pointer; }
+.sf-consent-more { padding: 10px 16px 14px; text-align: center; }
+.sf-consent-more button { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: 12px; text-decoration: underline; opacity: .7; cursor: pointer; }
+@media (max-width: 560px) { .sf-consent { left: 8px; right: 8px; bottom: 8px; padding: 16px; } .sf-consent-actions .sf-btn { flex: 1 1 auto; text-align: center; } }

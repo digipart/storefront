@@ -4,10 +4,13 @@
 const site = inject<Ref<any>>('sfSite')!
 const w = useWords()
 const { load } = useCart()
+const track = useTrack()
 const lang = computed(() => site.value?.Route?.LanguageIsoCode || 'fr')
 const order = ref<any>(null)
 const waiting = ref(true)
+const pickup = ref<{ Name: string, Address: string } | null>(null)   // the shop the order is picked up in (kept by the order page)
 onMounted(async () => {
+  try { const kept = JSON.parse(sessionStorage.getItem('sf-order-pickup') || 'null'); pickup.value = kept && typeof kept.Name === 'string' && kept.Name ? { Name: kept.Name.slice(0, 120), Address: String(kept.Address || '').slice(0, 300) } : null } catch { pickup.value = null }
   let before: string | null = null
   // back from Alma's payment page: the id of the payment is in the address; Digipart checks it with Alma before making the order
   const pid = new URLSearchParams(location.search).get('pid') || ''
@@ -17,7 +20,8 @@ onMounted(async () => {
     try { order.value = (await $fetch<any>('/api/storefront/order', { query: { lang: lang.value, after: before, ...alma } })).Order } catch { break }
     if (!order.value) { await new Promise(resolve => setTimeout(resolve, 2500)) }
   }
-  if (order.value) { try { sessionStorage.removeItem('sf-order-before') } catch { /* nothing to clean */ } }
+  if (order.value) { try { sessionStorage.removeItem('sf-order-before'); sessionStorage.removeItem('sf-order-pickup') } catch { /* nothing to clean */ } }
+  if (order.value) { track.purchase(order.value) }
   waiting.value = false
   load()   // the paid cart is replaced by an empty one
 })
@@ -33,6 +37,7 @@ onMounted(async () => {
         <div><strong>{{ w('Commande n° {a}', { a: order.Id }) }}</strong><strong>{{ money(order.Total, order.Currency, lang) }}</strong></div>
         <div v-if="order.Date"><span>{{ w('Date') }}</span><span>{{ order.Date }}</span></div>
         <div v-if="order.State"><span>{{ w('État') }}</span><span>{{ order.State }}</span></div>
+        <div v-if="pickup"><span>{{ w('Retrait en boutique') }}</span><span>{{ pickup.Name }}<template v-if="pickup.Address"> · {{ pickup.Address }}</template></span></div>
       </div>
     </template>
     <p v-else aria-live="polite">{{ w('Votre paiement est en cours de validation. Vous recevrez un e-mail de confirmation dès qu\'il sera accepté.') }}</p>

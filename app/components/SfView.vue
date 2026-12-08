@@ -23,6 +23,7 @@ provide('sfPage', computed(() => view.value?.Page || null))
 provide('sfProduct', computed(() => view.value?.Product || null))
 provide('sfLook', computed(() => (view.value?.Kind === 'look' ? view.value.Look : null)))
 provide('sfBlog', computed(() => (view.value?.Kind === 'blog' ? view.value.Blog : null)))
+provide('sfLookbook', computed(() => (view.value?.Kind === 'lookbook' ? view.value.Lookbook : null)))
 provide('sfBlogPost', computed(() => (view.value?.Kind === 'blog_post' ? view.value.BlogPost : null)))   // the section « Shop the look » of the site builder draws it
 // the bar of a preview (app.vue) opens in Digipart what this page shows: the product, or the category and its staging
 const adminLinks = useState<{ Label: string, Path: string }[]>('sf-admin-links', () => [])
@@ -36,6 +37,20 @@ watchEffect(() => {
 })
 // the page may have been drawn a few minutes ago: the stock of the product is read again as it opens (a size sold out since is shown sold out)
 onMounted(() => { if (view.value?.Kind === 'product' && view.value.Product) { refreshStock([view.value.Product]) } })
+// the trackers of the shop are told what the page shows, once per page (app/composables/useTrack.ts); the popups know the product of the page (SfPopups.vue)
+const track = useTrack()
+const shownProduct = useState<number>('sf-view-product', () => 0)
+let told = ''
+const tell = () => {
+  const v = view.value, key = route.fullPath + '|' + (v?.Kind || '')
+  shownProduct.value = v?.Kind === 'product' ? Number(v.Product?.Id) || 0 : 0
+  if (!v || key === told) { return }
+  told = key
+  if (v.Kind === 'product' && v.Product) { track.viewItem(v.Product) }
+  else if (v.Kind === 'catalog' && v.Listing?.Products?.length) { track.viewList(String(v.Category?.Name || ''), v.Listing.Products) }
+  else if (v.Kind === 'search' && typeof route.query.q === 'string' && route.query.q) { track.search(route.query.q) }
+}
+onMounted(() => { tell(); watch(view, tell) })
 provide('sfSearch', computed(() => (view.value?.Kind === 'search' ? view.value.Search : null)))
 provide('sfCatalog', computed(() => (view.value?.Kind === 'catalog' ? { Category: view.value.Category, Listing: view.value.Listing } : null)))
 const w = useWords()
@@ -167,7 +182,7 @@ useHead(() => view.value?.Kind === 'product'
     <LazySfAccount v-else-if="view?.Kind === 'account'" :section="view.Section" :id="view.Id" :design="view.Design" />
     <LazySfFavorites v-else-if="view?.Kind === 'favorites'" />
     <LazySfReset v-else-if="view?.Kind === 'reset'" />
-    <LazySfLookbook v-else-if="view?.Kind === 'lookbook'" :lookbook="view.Lookbook" />
+    <LazySfLookbook v-else-if="view?.Kind === 'lookbook' && !view.Design" :lookbook="view.Lookbook" />
     <LazySfLook v-else-if="view?.Kind === 'look' && !view.Design" :look="view.Look" />
     <LazySfBrand v-else-if="view?.Kind === 'brand'" :brand="view.Brand" />
     <LazySfBrands v-else-if="view?.Kind === 'brands'" :brands="view.Brands" />

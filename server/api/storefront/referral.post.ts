@@ -8,7 +8,7 @@ export default defineEventHandler(async (event) => {
   const body = await readBody(event)
   setResponseHeader(event, 'Cache-Control', 'private, no-store')
   if (String(body?.Website ?? '') !== '') { return { Error: '', Code: '', Until: '', Value: 0 } }
-  const ip = getRequestIP(event, { xForwardedFor: true }) || 'unknown', now = Date.now()
+  const ip = visitorIp(event) || 'unknown', now = Date.now()
   const recent = (asked.get(ip) || []).filter(at => now - at < 10 * 60 * 1000)
   if (recent.length >= 5) { return { Error: 'Trop de demandes : merci de patienter quelques minutes.', Code: '', Until: '', Value: 0 } }
   asked.set(ip, [...recent, now])

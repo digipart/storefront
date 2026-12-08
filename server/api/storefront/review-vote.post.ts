@@ -7,7 +7,7 @@ export default defineEventHandler(async (event) => {
   const body = await readBody(event)
   const id = Math.floor(Number(body?.IdReview) || 0), vote = Number(body?.Vote) === 1 ? 1 : -1
   if (id < 1) { return { Done: false } }
-  const ip = getRequestIP(event, { xForwardedFor: true }) || 'unknown', now = Date.now()
+  const ip = visitorIp(event) || 'unknown', now = Date.now()
   const recent = (hits.get(ip) || []).filter(at => now - at < 60 * 1000)
   if (recent.length >= 30) { return { Done: false } }
   hits.set(ip, [...recent, now])

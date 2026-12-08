@@ -14,10 +14,11 @@ const view = async (event: any): Promise<any> => {
     const paths = found?.Paths && typeof found.Paths === 'object' ? found.Paths : {}
     return { ...product, Alternates: { ...product.Alternates, ...paths }, Canonical: paths[lang] || product.Canonical, Video: productVideo(film?.Video) }
   }
-  // `more`: the category (`IdCategory`) or the product (`IdProduct`) the page is about: Digipart answers its own alternate design when it was given one in the site builder, else the one asked for.
+  // `more`: the category (`IdCategory`), the product (`IdProduct`), the article (`IdPost`) or the lookbook (`IdLookbook`) the page is about: Digipart answers its own alternate design when it was given one in the site builder, else the one asked for.
   // In a preview opened by the site builder on an alternate (`template=catalog.<name>`), that alternate draws the page whatever uses it: it is the one being written.
-  const forced = Object.keys(preview).length && /^(catalog|product|page)\.[a-z0-9-]{1,30}$/.test(String(query.template ?? '')) ? String(query.template) : ''
-  const design = (key: string, more: Record<string, number> = {}) => forced && forced.split('.')[0] === key.split('.')[0].replace(/_.*$/, '')
+  const forced = Object.keys(preview).length && /^(catalog|product|page|blog_post|lookbook)\.[a-z0-9-]{1,30}$/.test(String(query.template ?? '')) ? String(query.template) : ''
+  const baseOf = (key: string) => (key.startsWith('page') ? 'page' : key.split('.')[0])
+  const design = (key: string, more: Record<string, number> = {}) => forced && baseOf(forced) === baseOf(key)
     ? digipart(event, 'design.php', { ...preview, ...language, Key: forced }).then((found: any) => found || digipart(event, 'design.php', { ...preview, ...language, Key: key, ...more }))
     : digipart(event, 'design.php', { ...preview, ...language, Key: key, ...more })
   // the page an address that is nothing of the site shows (the page asks for it after a 404, with `notfound=1`): the design « Page introuvable » of the site builder, or none
@@ -43,8 +44,11 @@ const view = async (event: any): Promise<any> => {
     const book = await digipart(event, 'lookbook.php', { ...preview, ...language, Slug: look[1] })
     if (!book) { throw createError({ statusCode: 404, statusMessage: 'not-found' }) }
     const pinned: Record<number, any> = {}
-    await Promise.all(((book.ProductIds as number[]) || []).slice(0, 60).map(async (id) => { const product = await loadProduct(event, id, lang, prefix, visitorCurrency(event), priceBase); if (product) { pinned[id] = product } }))
-    return { Kind: 'lookbook', Design: null, Page: null, Lookbook: { Alternates: Object.fromEntries(Object.entries(book.Slugs || {}).map(([iso, slug]) => [iso, 'lookbook/' + slug])), Title: String(book.Title || ''), SeoTitle: String(book.SeoTitle || book.Title || ''), SeoDescription: String(book.SeoDescription || ''), Blocks: book.Blocks || [], Products: pinned } }
+    // the products pinned on its pictures, and those of the blocks « Produits » of its texts
+    const inTexts = richProductIds(...((book.Blocks as any[]) || []).map(block => block?.Texts?.Html))
+    await Promise.all([...new Set([...((book.ProductIds as number[]) || []).slice(0, 60), ...inTexts])].map(async (id) => { const product = await loadProduct(event, id, lang, prefix, visitorCurrency(event), priceBase); if (product) { pinned[id] = product } }))
+    // the page « Lookbook » of the site builder, or the alternate this lookbook was given; never published: the lookbook alone
+    return { Kind: 'lookbook', Design: await design('lookbook', { IdLookbook: Number(book.IdLookbook) || 0 }).catch(() => null), Page: null, Lookbook: { Alternates: Object.fromEntries(Object.entries(book.Slugs || {}).map(([iso, slug]) => [iso, 'lookbook/' + slug])), Title: String(book.Title || ''), SeoTitle: String(book.SeoTitle || book.Title || ''), SeoDescription: String(book.SeoDescription || ''), Blocks: book.Blocks || [], Products: pinned } }
   }
 
   // « Shop the look »: a product and the pieces that go with it (the products associated with it in Digipart), to buy together
@@ -81,10 +85,10 @@ const view = async (event: any): Promise<any> => {
     if (blogAt[2] && !blogAt[1]) {
       const post = await digipart(event, 'blog.php', { ...preview, ...language, Slug: blogAt[2] })
       if (!post) { throw createError({ statusCode: 404, statusMessage: 'not-found' }) }
-      const [postDesign, products] = await Promise.all([design('blog_post').catch(() => null),
+      const [postDesign, inText, products] = await Promise.all([design('blog_post', { IdPost: Number(post.IdPost) || 0 }).catch(() => null), richProducts(event, [post.Content], lang, prefix, priceBase),
         Promise.all(((post.ProductIds as number[]) || []).slice(0, 12).map(id => loadProduct(event, Number(id), lang, prefix, visitorCurrency(event), priceBase).catch(() => null))).then(list => list.filter(Boolean))])
       const [card] = blogCards([post], prefix, lang)
-      return { Kind: 'blog_post', Design: postDesign, Page: null, BlogPost: { ...card, Content: String(post.Content || '').slice(0, 200000), SeoTitle: text(post.SeoTitle || post.Title, 160), SeoDescription: text(post.SeoDescription || post.Excerpt, 300), DateUpd: text(post.DateUpd, 19),
+      return { Kind: 'blog_post', Design: postDesign, Page: null, BlogPost: { ...card, Content: String(post.Content || '').slice(0, 200000), RichProducts: inText, SeoTitle: text(post.SeoTitle || post.Title, 160), SeoDescription: text(post.SeoDescription || post.Excerpt, 300), DateUpd: text(post.DateUpd, 19),
         Alternates: Object.fromEntries(Object.entries(post.Slugs || {}).filter(([, slug]) => /^[\p{L}\p{N}_-]{1,190}$/u.test(String(slug))).map(([iso, slug]) => [iso, 'blog/' + slug])), Related: blogCards(post.Related, prefix, lang), Products: products, BlogUrl: blogUrl(prefix, lang, 'home') } }
     }
     const blogDesign = await design('blog').catch(() => null)
@@ -136,7 +140,7 @@ const view = async (event: any): Promise<any> => {
   // a content page of the shop (the category of that address is asked at the same time: most addresses of one word are categories)
   const categoryAsk = segments.length === 1 ? shopApi(event, 'category/', { CategoryDescriptionFriendlyURL: rest, LanguageIsoCode: lang.toUpperCase() }).catch(() => null) : Promise.resolve(null)
   const page = await digipart(event, 'page.php', { ...preview, ...language, Slug: rest })
-  if (page) { return { Kind: 'page', Design: await design(page.DesignKey), Page: page } }
+  if (page) { return { Kind: 'page', Design: await design(page.DesignKey), Page: { ...page, RichProducts: await richProducts(event, [page.Content], lang, prefix, priceBase) } } }
 
   // /faq: the questions written in Sites > FAQ of Digipart, when no content page has this address (a page « faq » with its own « FAQ » section comes first)
   if (rest === 'faq') {

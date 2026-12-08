@@ -9,6 +9,9 @@ const here = computed(() => route.path)
 const fresh = useState<number>('sf-fresh', () => 0)
 const { data: site, error } = await useFetch<any>('/api/storefront/site', { query: { path: computed(() => route.path), preview, fresh: computed(() => fresh.value || undefined), closed: computed(() => route.query.closed || undefined) }, key: 'sf-site' })
 provide('sfSite', site)
+// the trackers the shop set (Digipart: Préférences > Suivi marketing et cookies), for app/plugins/track.client.ts; nothing is followed in a theme preview
+const tracking = useState<any>('sf-tracking', () => null)
+watchEffect(() => { tracking.value = site.value && !site.value.Preview && site.value.Tracking?.Any ? site.value.Tracking : null })
 setCurrencySigns(site.value?.CurrencySigns)
 watch(() => site.value?.CurrencySigns, setCurrencySigns)
 const langHref = useLanguageHref(site)
@@ -141,6 +144,8 @@ if (import.meta.server && closed.value) {
     <!-- the search panel (opened by the search of the header) -->
     <ClientOnly><LazySfSearchPanel v-if="searchOpen" /></ClientOnly>
     <footer v-if="site.Footer && !ordering && !choosing"><SfSection v-for="section in site.Footer.Sections" :key="section.Id" :section="section" /></footer>
+    <!-- the cookie banner (when the shop set a tracker) and the popups of Digipart: in the browser only, the HTML of a page is the same for every visitor -->
+    <ClientOnly><LazySfConsent v-if="tracking && tracking.ConsentBanner !== false" /><LazySfPopups v-if="!site.Preview && site.Preferences?.Popups !== false" /></ClientOnly>
     <!-- the bar of a preview: which theme is shown, in which language, and the way out. Only whoever holds a preview link sees it. -->
     <SfPreviewBar v-if="site.Preview && route.query.builder === undefined" :site="site" :here="here" :lang-href="langHref" />
   </template>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // A lookbook of the shop: banners, and pictures with the products worn pinned on them. A pin opens the product (name, price, the way to its page).
-const props = defineProps<{ lookbook: any }>()
+const props = defineProps<{ lookbook: any, settings?: any }>()
 const site = inject<Ref<any>>('sfSite')!
 const w = useWords()
 const lang = computed(() => site.value?.Route?.LanguageIsoCode || 'fr')
@@ -12,13 +12,14 @@ const pictures = (block: any) => (block.Type === 'full' ? [block] : (block.Items
 </script>
 
 <template>
-  <article class="sf-look">
-    <h1 class="sf-sr">{{ lookbook.Title }}</h1>
+  <article class="sf-look" :style="settings?.Gap === undefined ? undefined : { gap: Math.max(0, Math.min(48, Number(settings.Gap) || 0)) + 'px', '--look-gap': Math.max(0, Math.min(48, Number(settings.Gap) || 0)) + 'px' }">
+    <h1 :class="settings?.ShowTitle ? 'sf-h sf-look-title' : 'sf-sr'">{{ lookbook.Title }}</h1>
     <template v-for="block in lookbook.Blocks" :key="block.Id">
       <component :is="block.Link ? 'a' : 'div'" v-if="block.Type === 'banner'" :href="block.Link || undefined" class="sf-hero sf-look-banner" :class="{ 'is-plain': !block.Image && !block.Video }" :style="{ '--h': block.Image || block.Video ? '520px' : 'auto', color: block.Image || block.Video ? '#fff' : undefined, textAlign: 'center' }">
         <picture v-if="block.Image"><source v-if="block.ImageMobile" media="(max-width: 767px)" :srcset="block.ImageMobile"><img :src="block.Image" alt="" loading="lazy" decoding="async"></picture>
         <span class="sf-hero-copy"><span v-if="block.Texts.Title" class="sf-h" :style="{ '--size': '34px' }">{{ block.Texts.Title }}</span><span v-if="block.Texts.Subtitle" class="sf-text">{{ block.Texts.Subtitle }}</span><span v-if="block.Link && block.Texts.LinkText" class="sf-btn is-light">{{ block.Texts.LinkText }}</span></span>
       </component>
+      <SfRich v-else-if="block.Type === 'text'" class="sf-look-text" :html="block.Texts?.Html || ''" :products="lookbook.Products" />
       <div v-else class="sf-look-row" :style="{ '--cols': block.Type === 'columns' ? (LAYOUTS[block.Layout] || '1fr 1fr') : '1fr' }">
         <div v-for="(item, i) in pictures(block)" :key="i" class="sf-look-pic">
           <iframe v-if="vimeo(item.Video)" :src="'https://player.vimeo.com/video/' + vimeo(item.Video) + '?background=1'" allow="autoplay; fullscreen" title="" loading="lazy" />

@@ -12,7 +12,7 @@ export default defineEventHandler(async (event) => {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { return { Done: false, Step: 'email', Error: 'Indiquez une adresse e-mail valable.' } }
   if (clean(body?.Phone, 30) !== '' && !/^\+?[0-9 ().-]{6,30}$/.test(phone)) { return { Done: false, Step: 'phone', Error: 'Indiquez votre numéro WhatsApp, avec l\'indicatif du pays si vous êtes à l\'étranger.' } }
   if (String(body?.Website ?? '') !== '') { return { Done: true, Step: 'done', Error: '' } }
-  const ip = getRequestIP(event, { xForwardedFor: true }) || 'unknown', now = Date.now()
+  const ip = visitorIp(event) || 'unknown', now = Date.now()
   const recent = (asked.get(ip) || []).filter(at => now - at < 10 * 60 * 1000)
   if (recent.length >= 6) { return { Done: false, Step: phone ? 'phone' : 'email', Error: 'Trop de demandes : merci de patienter quelques minutes.' } }
   asked.set(ip, [...recent, now])

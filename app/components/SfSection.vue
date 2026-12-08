@@ -37,8 +37,12 @@ const catalog = inject<Ref<any> | null>('sfCatalog', null)
 const lookPage = inject<Ref<any> | null>('sfLook', null)
 const lookData = computed(() => lookPage?.value || null)
 // the blog of the shop: the list (page « Blog ») and one article (page « Article du blog »), given by the page (SfView)
-const blogData = inject<Ref<any> | null>('sfBlog', null)
-const blogPostData = inject<Ref<any> | null>('sfBlogPost', null)
+const blogList = inject<Ref<any> | null>('sfBlog', null)
+const blogData = computed(() => blogList?.value || null)
+const blogPost = inject<Ref<any> | null>('sfBlogPost', null)
+const blogPostData = computed(() => blogPost?.value || null)
+const lookbookPage = inject<Ref<any> | null>('sfLookbook', null)
+const lookbookData = computed(() => lookbookPage?.value || null)
 const route = useRoute()
 const lang = computed(() => site.value?.Route?.LanguageIsoCode || 'fr')
 // the address of another page of the same category (a page of products, a sort), keeping what the visitor already chose
@@ -166,7 +170,7 @@ const closedOn = (key: string) => s.value[key] !== false
 const closedCover = computed(() => (closed.value && closedOn('UseCover') ? closed.value.Cover || null : null))
 const closedLogo = computed(() => { const images = closed.value?.Logo?.Images || {}; const first = (Object.values(images)[0] as any[]) || []; return first[0] ? { src: first[0].Src, width: closed.value.Logo.Width } : null })
 const closedWhen = computed(() => (closed.value?.ShowReopenAt && closed.value.ReopenAt ? new Intl.DateTimeFormat(site.value?.Route?.LanguageIsoCode || 'fr', { dateStyle: 'full', timeStyle: 'short', timeZone: 'Europe/Paris' }).format(new Date(closed.value.ReopenAt)) : ''))
-const known = ['hero', 'slideshow', 'banners', 'products', 'image_text', 'richtext', 'columns', 'lookbook', 'stories', 'reviews', 'newsletter', 'social', 'announcement', 'custom_html', 'code', 'main_header', 'main_footer', 'main_page', 'contact_form', 'store_locator', 'whatsapp_signup', 'main_catalog', 'main_product', 'main_cart', 'main_search', 'main_404', 'main_look', 'closed_message', 'countdown', 'product_reviews', 'faq', 'blog_posts', 'main_blog', 'main_blog_post']
+const known = ['hero', 'slideshow', 'banners', 'products', 'image_text', 'richtext', 'columns', 'lookbook', 'stories', 'reviews', 'newsletter', 'social', 'announcement', 'custom_html', 'code', 'main_header', 'main_footer', 'main_page', 'contact_form', 'store_locator', 'whatsapp_signup', 'main_catalog', 'main_product', 'main_cart', 'main_search', 'main_404', 'main_look', 'closed_message', 'countdown', 'product_reviews', 'faq', 'blog_posts', 'main_blog', 'main_blog_post', 'main_lookbook']
 // « Compte à rebours »: once its date is past, the section goes (as the page is drawn, then in the browser when it reaches zero), stays at zero or shows a text
 const countdownEnd = computed(() => (type.value === 'countdown' ? Date.parse(String(s.value.EndAt || '')) : NaN))
 const countdownOver = ref(type.value === 'countdown' && !(countdownEnd.value > Date.now()))
@@ -481,8 +485,9 @@ onBeforeUnmount(() => { if (typeof window !== 'undefined') { keepList(); window.
       <LazySfCartPage v-else-if="type === 'main_cart'" :settings="s" :texts="t" />
       <LazySfSearch v-else-if="type === 'main_search' && searchResults" :key="route.fullPath" :search="searchResults" :settings="s" :texts="t" />
       <LazySfNotFound v-else-if="type === 'main_404'" :settings="s" :texts="t" />
-      <LazySfBlog v-else-if="type === 'main_blog' && blogData?.value" :blog="blogData.value" :settings="s" :texts="t" />
-      <LazySfBlogPost v-else-if="type === 'main_blog_post' && blogPostData?.value" :post="blogPostData.value" :settings="s" :texts="t" />
+      <LazySfBlog v-else-if="type === 'main_blog' && blogData" :blog="blogData" :settings="s" :texts="t" />
+      <LazySfBlogPost v-else-if="type === 'main_blog_post' && blogPostData" :post="blogPostData" :settings="s" :texts="t" />
+      <LazySfLookbook v-else-if="type === 'main_lookbook' && lookbookData" :lookbook="lookbookData" :settings="s" />
       <LazySfLook v-else-if="type === 'main_look' && lookData" :look="lookData" :settings="s" :texts="t" />
       <div v-else-if="type === 'main_catalog' && catalog">
         <div v-if="hasCover" class="sf-hero sf-catcover" :class="{ 'is-full': s.CoverFull }" :style="{ '--h': (s.CoverHeight || 280) + 'px', '--hm': (s.CoverHeightMobile || 180) + 'px', '--shade': (s.CoverVeil ?? 20) / 100, '--pad': '24px', '--jc': ({ top: 'flex-start', bottom: 'flex-end' } as Record<string, string>)[s.CoverPosition] || 'center', color: '#fff', textAlign: s.CoverAlign || 'center' }">
@@ -569,8 +574,7 @@ onBeforeUnmount(() => { if (typeof window !== 'undefined') { keepList(); window.
       <!-- a content page of the shop: its title and its text, written in the Pages tab of Digipart -->
       <article v-else-if="type === 'main_page' && page" :style="align">
         <component :is="titleTag" v-if="s.ShowTitle" class="sf-h" :style="{ '--size': ({ xl: 42, lg: 34, md: 26, sm: 19 } as Record<string, number>)[s.TitleSize || 'md'] + 'px', fontWeight: s.TitleWeight || 600, textTransform: s.TitleCase === 'uppercase' ? 'uppercase' : undefined, textAlign: s.TitleAlign, marginBottom: (s.TitleGap ?? 20) + 'px' }">{{ page.Title }}</component>
-        <!-- eslint-disable-next-line vue/no-v-html : the HTML of a page is cleaned by Digipart (an allow-list of tags) when it is saved and again when the API gives it -->
-        <div class="sf-rte" :style="{ fontSize: (s.TextSize || 15) + 'px', lineHeight: s.TextLine || 1.7 }" v-html="page.Content" />
+        <SfRich :style="{ fontSize: (s.TextSize || 15) + 'px', lineHeight: s.TextLine || 1.7 }" :html="page.Content" :products="page.RichProducts" />
       </article>
     </div>
   </section>

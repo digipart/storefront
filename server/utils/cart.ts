@@ -6,9 +6,20 @@ const COOKIE = 'sf_cart'
 
 export interface CartLine { Variants: { Id: number, Label: string, Available: boolean }[], IdProduct: number, IdProductAttribute: number, Name: string, Variant: string, Reference: string, Image: string, Url: string, Quantity: number, Max: number, Price: number, Total: number }
 export interface CartCode { Id: number, Code: string, Title: string, Amount: number, FreeDelivery: boolean }
-export interface ShopCart { TaxExcl: boolean, FreeFrom: number | null, Relay: { Name: string, Address: string } | null, IdCarrier: number, IdRelayPoint: string, CarrierTitle: string, ProductsTaxExcl: number, ToPayTaxExcl: number, Count: number, Currency: string, Lines: CartLine[], Codes: CartCode[], Products: number, Discount: number, Shipping: number, ToPay: number }
+export interface ShopCart { TaxExcl: boolean, FreeFrom: number | null, Relay: { Name: string, Address: string } | null, IdCarrier: number, IdRelayPoint: string, CarrierTitle: string, ProductsTaxExcl: number, ToPayTaxExcl: number, Count: number, Currency: string, Lines: CartLine[], Codes: CartCode[], Products: number, Discount: number, Shipping: number, ToPay: number, Digital: boolean }
 
-export const emptyCart = (): ShopCart => ({ TaxExcl: false, FreeFrom: null, Relay: null, IdCarrier: 0, IdRelayPoint: '', CarrierTitle: '', ProductsTaxExcl: 0, ToPayTaxExcl: 0, Count: 0, Currency: 'EUR', Lines: [], Codes: [], Products: 0, Discount: 0, Shipping: 0, ToPay: 0 })
+/** A cart of e-gift cards and digital products only, with no delivery to pay: nothing is shipped, so no delivery method is asked. */
+export function digitalCart(raw: any): boolean {
+  return digitalLines(raw) && !(Number(raw?.Total?.Shipping?.TaxIncl || 0) > 0)
+}
+
+/** Every line of the cart is an e-gift card or a digital product. */
+function digitalLines(raw: any): boolean {
+  const lines = (Array.isArray(raw?.Products) ? raw.Products : []).filter((line: any) => Number(line.IdProduct) > 0 && Number(line.Quantity) > 0)
+  return lines.length > 0 && lines.every((line: any) => ['digital', 'e-giftcard'].includes(String(line.Type || '')))
+}
+
+export const emptyCart = (): ShopCart => ({ TaxExcl: false, FreeFrom: null, Relay: null, IdCarrier: 0, IdRelayPoint: '', CarrierTitle: '', ProductsTaxExcl: 0, ToPayTaxExcl: 0, Count: 0, Currency: 'EUR', Lines: [], Codes: [], Products: 0, Discount: 0, Shipping: 0, ToPay: 0, Digital: false })
 
 function base(event: H3Event): string {
   const config = useRuntimeConfig(event)
@@ -40,7 +51,7 @@ export async function cartCall(event: H3Event, method: 'GET' | 'POST' | 'PUT' | 
   for (const [name, value] of Object.entries(fields)) { if (value !== '' && value !== undefined && value !== null) { full[name] = String(value) } }
   // the customer of this visit (server/utils/session.ts): Digipart then knows whose cart, addresses and prices these are
   const token = sessionToken(event)
-  const headers: Record<string, string> = { ...extraHeaders, ...(token ? { Authorization: 'Bearer ' + token } : {}) }
+  const headers: Record<string, string> = { ...visitorHeaders(event), ...extraHeaders, ...(token ? { Authorization: 'Bearer ' + token } : {}) }
   if (method !== 'GET') { headers['Content-Type'] = 'application/x-www-form-urlencoded'; forget(event) }   // this visitor changes something: what was kept for them is dropped (server/utils/visitor.ts)
   try {
     const raw = await $fetch<string>(root + '/api/' + path, {
@@ -67,6 +78,12 @@ export async function readCart(event: H3Event, lang: string, prefix: string, ask
   // the cart follows the country of the visitor (France when none is valid any more), until a customer's address decides
   if ((visitorCountry(event) || 'FR') === country && !sessionToken(event) && String(raw.Country?.CountryIsoCode || '').toUpperCase() !== country) {
     await placeCart(event, country)
+    const again = await cartCall(event, 'GET', 'cart', { IdCart: id, CurrencyIsoCode: visitorCurrency(event), CountryIsoCode: country, LanguageIsoCode: lang.toUpperCase() })
+    if (again?.IdCart && again.status !== 'error') { raw = again }
+  }
+  // nothing is shipped any more: the delivery method chosen earlier, and its price, leave the cart
+  if (digitalLines(raw) && (Number(raw.Shipping?.Carrier?.IdCarrier) > 0 || Number(raw.Total?.Shipping?.TaxIncl || 0) > 0)) {
+    await cartCall(event, 'PUT', 'cart/carrier', { IdCart: id })
     const again = await cartCall(event, 'GET', 'cart', { IdCart: id, CurrencyIsoCode: visitorCurrency(event), CountryIsoCode: country, LanguageIsoCode: lang.toUpperCase() })
     if (again?.IdCart && again.status !== 'error') { raw = again }
   }
@@ -102,12 +119,12 @@ export async function readCart(event: H3Event, lang: string, prefix: string, ask
   const cartCountry = String(raw.Country?.CountryIsoCode || country).toUpperCase()
   const free = cartCountry === country.toUpperCase() ? freeAsked : await digipart(event, 'shipping.php', { CountryIsoCode: cartCountry }).catch(() => null)
   return {
-    TaxExcl: policy.wholesale, FreeFrom: typeof free?.FreeShippingFrom === 'number' && visitorCurrency(event) === SHOP_CURRENCY ? free.FreeShippingFrom : null,   // the threshold is in the shop's currency
+    TaxExcl: policy.wholesale, FreeFrom: typeof free?.FreeShippingFrom === 'number' && visitorCurrency(event) === SHOP_CURRENCY && !digitalCart(raw) ? free.FreeShippingFrom : null,   // the threshold is in the shop's currency
     Relay: point ? { Name: String(point.Name), Address: [point.Address1, [point.Postcode, point.City].filter(Boolean).join(' ')].filter(Boolean).join(', ') } : null,
     IdCarrier: Number(carrier?.IdCarrier || 0), IdRelayPoint: String(carrier?.IdRelayPoint || ''), CarrierTitle: String(carrier?.Title || carrier?.Name || ''),
     ProductsTaxExcl: Number(raw.Total?.Product?.TaxExcl || 0), ToPayTaxExcl: Number(raw.Total?.ToPay?.TaxExcl || 0),
     Count: lines.reduce((sum, line) => sum + line.Quantity, 0), Currency: String(raw.Currency?.IsoCode || 'EUR'), Lines: lines, Codes: codes,
-    Products: Number(raw.Total?.Product?.TaxIncl || 0), Discount: Number(raw.Total?.Discount?.TaxIncl || 0), Shipping: Number(raw.Total?.Shipping?.TaxIncl || 0), ToPay: Number(raw.Total?.ToPay?.TaxIncl || 0),
+    Products: Number(raw.Total?.Product?.TaxIncl || 0), Discount: Number(raw.Total?.Discount?.TaxIncl || 0), Shipping: Number(raw.Total?.Shipping?.TaxIncl || 0), ToPay: Number(raw.Total?.ToPay?.TaxIncl || 0), Digital: digitalCart(raw),
   }
 }
 
@@ -143,7 +160,7 @@ export async function changeCart(event: H3Event, body: any): Promise<string> {
       const email = clean(gift.Email, 150), date = /^\d{4}-\d{2}-\d{2}$/.test(String(gift.DateSend)) ? String(gift.DateSend) : new Date().toISOString().slice(0, 10)
       if (gift.Personal && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { return 'Indiquez l\'adresse e-mail du destinataire.' }
       giftFields = { ProductType: 'e-giftcard', Email: gift.Personal ? email : '', MobilePhone: gift.Personal ? clean(gift.MobilePhone, 25) : '', Firstname: gift.Personal ? clean(gift.Firstname, 80) : '', Lastname: gift.Personal ? clean(gift.Lastname, 80) : '',
-        Message: gift.Personal ? String(gift.Message ?? '').replace(/\r\n/g, '\n').trim().slice(0, 300) : '', DateSend: date, LanguageIsoCode: langOf(event).lang, IP: getRequestIP(event, { xForwardedFor: true }) || '' }
+        Message: gift.Personal ? String(gift.Message ?? '').replace(/\r\n/g, '\n').trim().slice(0, 300) : '', DateSend: date, LanguageIsoCode: langOf(event).lang, IP: visitorIp(event) || '' }
     }
     const answer = await cartCall(event, 'POST', 'cart/product/add', { IdCart: id || '', IdProduct: idProduct, IdProductAttribute: idVariant, Quantity: gift ? 1 : quantity, ...giftFields })
     if (!answer || !answer.IdCart) { return answer?.status === 'error' ? 'Ce produit ne peut pas être ajouté au panier.' : 'Le panier ne répond pas, merci de réessayer.' }

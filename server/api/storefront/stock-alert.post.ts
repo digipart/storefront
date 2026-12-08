@@ -19,7 +19,7 @@ export default defineEventHandler(async (event) => {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { return { Done: false, Error: 'Indiquez une adresse e-mail valable.' } }
   if (idProduct < 1 || idVariant < 1) { return { Done: false, Error: 'Choisissez une taille.' } }
   if (String(body?.Website ?? '') !== '') { return { Done: true, Error: '' } }
-  const ip = getRequestIP(event, { xForwardedFor: true }) || ''
+  const ip = visitorIp(event) || ''
   if (!allowed('ip:' + ip, 8, 600) || !allowed('mail:' + email.toLowerCase(), 6, 86400)) { return { Done: false, Error: 'Trop de demandes : merci de réessayer plus tard.' } }
   const product = await loadProduct(event, idProduct, lang, prefix)
   const variant = product?.Variants.find(v => v.Id === idVariant)

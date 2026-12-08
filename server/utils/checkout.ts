@@ -3,7 +3,8 @@ import type { H3Event } from 'h3'
 // The order page. Everything comes from the APIs every front of Digipart uses (untouched): the customer and its addresses, the countries the shop sells to, the delivery methods of the zone of the
 // country and the payment methods of the country, each in the order set on the country in Digipart (Configuration > Pays). This server asks them for the visitor; the browser never does.
 export interface CheckoutAddress { IdAddress: number, Firstname: string, Lastname: string, Company: string, Address1: string, Address2: string, Postcode: string, City: string, CountryIsoCode: string, Country: string, MobilePhone: string }
-export interface CheckoutCarrier { IdCarrier: number, Type: string, Title: string, Description: string, Price: number, PriceTaxExcl: number, Delay: number, Date: string }
+export interface PickupStore { Id: number, Name: string, Address: string, Postcode: string, City: string, Phone: string, MapUrl: string, Hours: { Day: string, Text: string }[] }
+export interface CheckoutCarrier { IdCarrier: number, Type: string, Title: string, Description: string, Price: number, PriceTaxExcl: number, Delay: number, Date: string, Store: PickupStore | null }
 export interface CheckoutPayment { IdPayment: number, Code: string, Provider: string, Title: string, Description: string, Available: boolean }
 
 const text = (value: unknown, max: number) => String(value ?? '').replace(/[\u0000-\u001f]+/g, ' ').trim().slice(0, max)
@@ -21,8 +22,57 @@ export async function addresses(event: H3Event): Promise<CheckoutAddress[]> {
   return (Array.isArray(list) ? list : []).map((a: any) => ({
     IdAddress: Number(a.IdAddress), Firstname: String(a.Firstname || ''), Lastname: String(a.Lastname || ''), Company: String(a.Company || ''), Address1: String(a.Address1 || ''), Address2: String(a.Address2 || ''),
     Postcode: String(a.Postcode || ''), City: String(a.City || ''), CountryIsoCode: String(a.CountryIsoCode || '').toUpperCase(), Country: String(a.Country || ''), MobilePhone: String(a.MobilePhone || a.Phone || ''),
-    IsDelivery: a.IsDelivery === true || a.IsDelivery === 1 || a.IsDelivery === '1',
+    IsDelivery: a.IsDelivery === true || a.IsDelivery === 1 || a.IsDelivery === '1', IsInvoice: a.IsInvoice === true || a.IsInvoice === 1 || a.IsInvoice === '1',
   } as any)).filter((a: CheckoutAddress) => a.IdAddress > 0)
+}
+
+/** The address the invoice goes to: the one the customer chose for it, else the delivery address. */
+export function billingOf(list: CheckoutAddress[], delivery: CheckoutAddress | null | undefined): CheckoutAddress | null {
+  return (list.find((a: any) => a.IsInvoice) || delivery || null) as CheckoutAddress | null
+}
+
+const DAYS: Record<string, string> = { monday: 'Lundi', tuesday: 'Mardi', wednesday: 'Mercredi', thursday: 'Jeudi', friday: 'Vendredi', saturday: 'Samedi', sunday: 'Dimanche' }
+const hhmm = (value: unknown) => /^(\d{1,2}:\d{2})/.exec(String(value ?? ''))?.[1] || ''
+
+/** The shop a pick-up method stands for, as api/carrier gives it with the method (its address and its opening hours), or null. */
+function pickupStore(c: any): PickupStore | null {
+  if (!(Number(c?.IdStore) > 0)) { return null }
+  const a = c.Address || {}, lat = Number(a.Location?.Latitude), lng = Number(a.Location?.Longitude), maps = String(a.Location?.GoogleMapsUrl || '')
+  const hours = (Array.isArray(c.OpeningHours) ? c.OpeningHours : []).map((d: any) => ({
+    Day: DAYS[String(d?.Day || '').toLowerCase()] || text(d?.Day, 20),
+    Text: (Array.isArray(d?.TimeSlots) ? d.TimeSlots : []).map((slot: any) => [hhmm(slot?.TimeSlotStart), hhmm(slot?.TimeSlotEnd)].filter(Boolean).join(' – ')).filter(Boolean).join(', '),
+  })).filter((d: any) => d.Day && d.Text).slice(0, 7)
+  return {
+    Id: Number(c.IdStore), Name: text(c.StoreName, 120), Address: [a.Address1, a.Address2].map(v => text(v, 120)).filter(Boolean).join(', '), Postcode: text(a.Postcode, 20), City: text(a.City, 100), Phone: text(a.Phone, 30),
+    MapUrl: /^https:\/\/[^\s"'<>]+$/.test(maps) ? maps : (Number.isFinite(lat) && Number.isFinite(lng) && (lat !== 0 || lng !== 0) ? 'https://www.openstreetmap.org/?mlat=' + lat + '&mlon=' + lng + '#map=17/' + lat + '/' + lng : ''), Hours: hours,
+  }
+}
+
+/**
+ * Whether the articles of the cart are in each shop that shows its stock (api/storefront/store-stock.php, asked once per product): 'all', 'part' or 'none' by shop. A shop Digipart keeps no
+ * stock line for is left out: the page then says nothing about it.
+ */
+export async function readPickupStock(event: H3Event, lang: string, prefix: string): Promise<{ Stores: Record<string, string> }> {
+  const cart = await readCart(event, lang, prefix)
+  const products = [...new Set(cart.Lines.map(line => line.IdProduct))]
+  if (!products.length || products.length > 12) { return { Stores: {} } }
+  const answers = await Promise.all(products.map(idProduct => digipart(event, 'store-stock.php', { IdProduct: idProduct, LanguageIsoCode: lang }).catch(() => null)))
+  const found: Record<string, { known: boolean, have: number }> = {}
+  products.forEach((idProduct, index) => {
+    const stores: any[] = Array.isArray(answers[index]?.Stores) ? answers[index].Stores : []
+    for (const line of cart.Lines.filter(l => l.IdProduct === idProduct)) {
+      for (const store of stores) {
+        const key = String(Number(store?.Id) || 0)
+        if (key === '0') { continue }
+        found[key] = found[key] || { known: true, have: 0 }
+        if (!store.Known || !line.IdProductAttribute) { found[key].known = false; continue }
+        if (Number(store.Stock?.[line.IdProductAttribute] || 0) >= line.Quantity) { found[key].have++ }
+      }
+    }
+  })
+  const out: Record<string, string> = {}
+  for (const [key, shop] of Object.entries(found)) { if (shop.known) { out[key] = shop.have >= cart.Lines.length ? 'all' : shop.have > 0 ? 'part' : 'none' } }
+  return { Stores: out }
 }
 
 export async function readCheckout(event: H3Event, lang: string, prefix: string, askedCountry: string) {
@@ -42,10 +92,11 @@ export async function readCheckout(event: H3Event, lang: string, prefix: string,
   const [cart, paymentAnswer] = await Promise.all([readCart(event, lang, prefix, iso), cartId(event) ? cartCall(event, 'GET', 'payment/methods', { ...place, LanguageIsoCode: upper }) : null])
   const carriers: CheckoutCarrier[] = []
   for (const type of ['Home', 'RelayPoint', 'Store']) {
-    for (const c of ((cart.Count && carrierAnswer?.Carrier?.[type]) || [])) {
-      carriers.push({ IdCarrier: Number(c.IdCarrier), Type: type, Title: String(c.Title || c.Name || ''), Description: String(c.Description || ''), Price: Number(c.Price?.TaxIncl || 0), PriceTaxExcl: Number(c.Price?.TaxExcl || 0), Delay: Number(c.Delivery?.Delay || 0), Date: String(c.Delivery?.ApproximateDate || '') })
+    for (const c of ((cart.Count && !cart.Digital && carrierAnswer?.Carrier?.[type]) || [])) {   // a digital cart is sent by e-mail: no delivery method
+      carriers.push({ IdCarrier: Number(c.IdCarrier), Type: type, Title: String(c.Title || c.Name || ''), Description: String(c.Description || ''), Price: Number(c.Price?.TaxIncl || 0), PriceTaxExcl: Number(c.Price?.TaxExcl || 0), Delay: Number(c.Delivery?.Delay || 0), Date: String(c.Delivery?.ApproximateDate || ''), Store: type === 'Store' ? pickupStore(c) : null })
     }
   }
+  const billing = billingOf(list as CheckoutAddress[], address)
   const total = cart.ToPay, limited = inShopCurrency(event, total)   // AmountMin and AmountMax are in the currency of the shop
   const giftCards = who && cart.Count ? await readGiftCards(event, total) : null
   const euros = visitorCurrency(event) === SHOP_CURRENCY
@@ -55,7 +106,9 @@ export async function readCheckout(event: H3Event, lang: string, prefix: string,
   })).filter((p: CheckoutPayment) => p.IdPayment > 0 && cart.Count > 0)
   return {
     Mode: site?.Preferences?.CheckoutMode === 'steps' ? 'steps' : 'onepage', TaxExcl: (await pricing(event)).wholesale,
-    LastOrder: last?.Id || '', Pay: euros ? pay : { ...pay, Alma: null, Paypal: null }, GiftCards: giftCards, Customer: who, Address: address, Countries: countries, CountryIsoCode: iso, Cart: cart, Carriers: carriers, Payments: euros ? payments : payments.filter(p => !['Alma', 'Paypal'].includes(p.Provider)),
+    // the invoice address when it is not the delivery one, and the other addresses of the customer it can be chosen among
+    Billing: billing && address && billing.IdAddress !== address.IdAddress ? billing : null, Addresses: address ? list.filter((a: any) => a.IdAddress !== address.IdAddress) : [],
+    LastOrder: last?.Id || '', Pay: euros ? pay : { ...pay, Alma: null, Paypal: null }, GiftCards: giftCards, Customer: who, Address: address, Countries: countries, CountryIsoCode: iso, Cart: cart, Carriers: carriers, Payments: (euros ? payments : payments.filter(p => !['Alma', 'Paypal'].includes(p.Provider))).filter(p => !(cart.Digital && p.Provider === 'Alma')),   // Alma asks for a delivery method
   }
 }
 
@@ -108,6 +161,25 @@ export async function newestOrder(event: H3Event, lang: string): Promise<{ Id: s
 
 const NAME = /^[\p{L}\p{M}' .-]{1,60}$/u
 
+/**
+ * The delivery and the invoice address of the customer, each told to Digipart (customer/address/type; the delivery one last: that call also writes the cart), then written on the cart of the
+ * site with its delivery method (cart/carrier keeps the method and its relay point, and takes both addresses).
+ */
+async function settleAddresses(event: H3Event, lang: string, delivery: CheckoutAddress, idInvoice: number): Promise<void> {
+  if (idInvoice > 0 && idInvoice !== delivery.IdAddress) {
+    await cartCall(event, 'PUT', 'customer/address/type', { IdAddress: idInvoice, IsInvoice: 'true', IsDelivery: 'false' })
+    await cartCall(event, 'PUT', 'customer/address/type', { IdAddress: delivery.IdAddress, IsDelivery: 'true', IsInvoice: 'false' })
+  } else {
+    await cartCall(event, 'PUT', 'customer/address/type', { IdAddress: delivery.IdAddress, IsDelivery: 'true', IsInvoice: 'true' })
+  }
+  const id = cartId(event)
+  const raw = id ? await cartCall(event, 'GET', 'cart', { IdCart: id, CurrencyIsoCode: visitorCurrency(event), CountryIsoCode: delivery.CountryIsoCode, LanguageIsoCode: lang.toUpperCase() }) : null
+  const carrier = raw?.Shipping?.Carrier
+  if (!Number(carrier?.IdCarrier)) { return }   // no delivery method yet: choosing one writes both addresses
+  const relay = String(carrier.IdRelayPoint || '')
+  await cartCall(event, 'PUT', 'cart/carrier', { IdCart: id, IdCarrier: Number(carrier.IdCarrier), IdRelayPoint: relay, CarrierType: relay ? 'RelayPoint' : '', CountryIsoCode: delivery.CountryIsoCode, IdAddress: delivery.IdAddress, IdAddressInvoice: idInvoice > 0 ? idInvoice : delivery.IdAddress })
+}
+
 /** What the visitor does on the order page. Returns '' or the reason it was refused; `code` 'login' = this e-mail has an account, the customer must log in. */
 export async function changeCheckout(event: H3Event, body: any, lang: string): Promise<{ error: string, code?: string, relays?: any[] }> {
   const action = String(body?.Action || '')
@@ -138,12 +210,50 @@ export async function changeCheckout(event: H3Event, body: any, lang: string): P
     }
     const { Email: _email, ...fields } = f
     const idAddress = Math.floor(Number(body?.IdAddress) || 0)
-    const known = idAddress > 0 && (await addresses(event)).some(a => a.IdAddress === idAddress)
+    const before = await addresses(event)
+    const known = idAddress > 0 && before.some(a => a.IdAddress === idAddress)
+    // an invoice address the customer chose apart from the delivery one stays the invoice address
+    const wasDelivery = before.find((a: any) => a.IsDelivery), wasInvoice = before.find((a: any) => a.IsInvoice)
+    const keptInvoice = wasDelivery && wasInvoice && wasInvoice.IdAddress !== wasDelivery.IdAddress && wasInvoice.IdAddress !== idAddress ? wasInvoice.IdAddress : 0
     const saved = known
-      ? await cartCall(event, 'PUT', 'customer/address/update', { ...fields, IdAddress: idAddress, IsInvoice: 'true', IsDelivery: 'true' })
-      : await cartCall(event, 'POST', 'customer/address/add', { ...fields, IsInvoice: 'true', IsDelivery: 'true' })
+      ? await cartCall(event, 'PUT', 'customer/address/update', { ...fields, IdAddress: idAddress, IsInvoice: keptInvoice ? 'false' : 'true', IsDelivery: 'true' })
+      : await cartCall(event, 'POST', 'customer/address/add', { ...fields, IsInvoice: keptInvoice ? 'false' : 'true', IsDelivery: 'true' })
     if (!saved || saved.status === 'error') { return { error: 'Votre adresse n\'a pas pu être enregistrée.' } }
-    if (known) { await cartCall(event, 'PUT', 'customer/address/type', { IdAddress: idAddress, IsDelivery: 'true', IsInvoice: 'true' }) }
+    const idDelivery = Math.floor(Number(saved.IdAddress) || 0) || (known ? idAddress : 0)
+    if (keptInvoice && idDelivery > 0) { await settleAddresses(event, lang, { ...f, IdAddress: idDelivery, Country: '' }, keptInvoice) }
+    else if (known) { await cartCall(event, 'PUT', 'customer/address/type', { IdAddress: idAddress, IsDelivery: 'true', IsInvoice: 'true' }) }
+    return { error: '' }
+  }
+  if (action === 'billing') {
+    if (!sessionToken(event)) { return { error: 'Validez vos coordonnées avant de choisir l\'adresse de facturation.' } }
+    const list = await addresses(event)
+    const delivery = (list.find((a: any) => a.IsDelivery) || list[0]) as CheckoutAddress | undefined
+    if (!delivery) { return { error: 'Validez vos coordonnées avant de choisir l\'adresse de facturation.' } }
+    if (body?.Same === true) { await settleAddresses(event, lang, delivery, delivery.IdAddress); return { error: '' } }
+    const asked = Math.floor(Number(body?.IdAddress) || 0)
+    const known = asked > 0 && asked !== delivery.IdAddress && list.some(a => a.IdAddress === asked)
+    const typed = body?.Billing && typeof body.Billing === 'object' ? body.Billing : null
+    if (!typed) {   // one of the customer's other addresses, as it is
+      if (!known) { return { error: 'Cette adresse n\'a pas pu être choisie.' } }
+      await settleAddresses(event, lang, delivery, asked)
+      return { error: '' }
+    }
+    const b = {
+      Firstname: text(typed.Firstname, 60), Lastname: text(typed.Lastname, 60), Company: text(typed.Company, 100), Address1: text(typed.Address1, 150), Address2: text(typed.Address2, 150),
+      Postcode: text(typed.Postcode, 20), City: text(typed.City, 100), CountryIsoCode: text(typed.CountryIsoCode, 2).toUpperCase(), MobilePhone: text(typed.MobilePhone, 30),
+    }
+    if (!NAME.test(b.Firstname) || !NAME.test(b.Lastname)) { return { error: 'Indiquez le prénom et le nom de l\'adresse de facturation.' } }
+    if (b.Address1.length < 3 || b.Postcode.length < 2 || b.City.length < 1 || !/^[A-Z]{2}$/.test(b.CountryIsoCode)) { return { error: 'Votre adresse de facturation est incomplète.' } }
+    if (b.MobilePhone && !/^\+?[0-9 ().-]{6,30}$/.test(b.MobilePhone)) { return { error: 'Le numéro de téléphone de l\'adresse de facturation n\'est pas valable.' } }
+    const countries = await cartCall(event, 'GET', 'country', { LanguageIsoCode: lang })
+    if (!(countries?.ActiveCountries || []).some((c: any) => String(c.CountryIsoCode).toUpperCase() === b.CountryIsoCode)) { return { error: 'Ce pays n\'est pas proposé pour la facturation.' } }
+    // Digipart makes a new address the delivery AND the invoice one: the delivery address is told again right after
+    const saved = known
+      ? await cartCall(event, 'PUT', 'customer/address/update', { ...b, IdAddress: asked, IsInvoice: 'true', IsDelivery: 'false' })
+      : await cartCall(event, 'POST', 'customer/address/add', { ...b, IsInvoice: 'true', IsDelivery: 'false' })
+    const idInvoice = Math.floor(Number(saved?.IdAddress) || 0) || (known ? asked : 0)
+    if (!saved || saved.status === 'error' || idInvoice <= 0) { return { error: 'Votre adresse de facturation n\'a pas pu être enregistrée.' } }
+    await settleAddresses(event, lang, delivery, idInvoice)
     return { error: '' }
   }
   if (action === 'carrier') {
@@ -154,7 +264,7 @@ export async function changeCheckout(event: H3Event, body: any, lang: string): P
     if (relay && !/^[A-Za-z0-9_.:-]{1,60}$/.test(relay)) { return { error: 'Ce point relais n\'a pas pu être choisi.' } }
     const list = sessionToken(event) ? await addresses(event) : []
     const address = (list.find((a: any) => a.IsDelivery) || list[0]) as CheckoutAddress | undefined
-    const answer = await cartCall(event, 'PUT', 'cart/carrier', { IdCart: id, IdCarrier: idCarrier, IdRelayPoint: relay, CarrierType: relay ? 'RelayPoint' : '', CountryIsoCode: address?.CountryIsoCode || (/^[A-Z]{2}$/.test(iso) ? iso : ''), IdAddress: address?.IdAddress || '', IdAddressInvoice: address?.IdAddress || '' })
+    const answer = await cartCall(event, 'PUT', 'cart/carrier', { IdCart: id, IdCarrier: idCarrier, IdRelayPoint: relay, CarrierType: relay ? 'RelayPoint' : '', CountryIsoCode: address?.CountryIsoCode || (/^[A-Z]{2}$/.test(iso) ? iso : ''), IdAddress: address?.IdAddress || '', IdAddressInvoice: billingOf(list as CheckoutAddress[], address)?.IdAddress || '' })
     return { error: answer && answer.IdCart ? '' : 'Ce mode de livraison n\'a pas pu être choisi.' }
   }
   return { error: 'Action inconnue.' }
