@@ -33,7 +33,7 @@ $answer = match ($argv[2]) {
     })(),
     'code.php' => $api->code($idMarketPlace, $text('Key'), $preview, (int) $theme),
     'page.php' => $text('Slug') !== '' ? $api->page($idMarketPlace, $text('Slug'), $language, $preview) : (($pages = $api->pages($idMarketPlace, $language, $preview)) === null ? null : ['Pages' => $pages]),
-    'lookbook.php' => $text('Slug') !== '' ? $api->lookbook($idMarketPlace, $text('Slug'), $language, $preview) : (($books = $api->lookbooks($idMarketPlace, $language, $preview)) === null ? null : ['Lookbooks' => $books]),
+    'lookbook.php' => $text('Slug') !== '' ? $api->lookbook($idMarketPlace, $text('Slug'), $language, $preview) : (($books = $api->lookbooks($idMarketPlace, $language, $preview)) === null ? null : ['Lookbooks' => $books, 'Categories' => $api->lookbookCategories($idMarketPlace, $language, $preview) ?? []]),
     'story.php' => ($stories = $api->stories($idMarketPlace, $text('Placement'), (int) $text('IdProduct'), $language, $preview)) === null ? null : ['Stories' => $stories],
     'products.php' => in_array($text('Mode'), ['top_viewed', 'top_cart', 'top_sales'], true) ? (($ranked = $api->rankedProductIds($idMarketPlace, $text('Mode'), (int) ($text('Days') ?: 30), (int) ($text('Limit') ?: 12), (int) $text('IdCategory'))) === null ? null : ['ProductIds' => $ranked])
         : ($text('Mode') === 'personal' ? (($mine = $api->personalProductIds($idMarketPlace, (int) $text('IdCustomer'), (int) ($text('Limit') ?: 12))) === null ? null : ['ProductIds' => $mine]) : ($text('Mode') === 'category_all' ? (($all = $api->categoryProductIds($idMarketPlace, (int) $text('IdCategory'))) === null ? null : ['ProductIds' => $all]) : ($text('Mode') === 'paths' ? (($paths = $api->productPaths($idMarketPlace, (int) $text('IdProduct'))) === null ? null : ['Paths' => (object) $paths]) : ($text('Mode') === 'slug' ? (($found = $api->productIdBySlug($idMarketPlace, $text('Slug'))) === null ? null : ['ProductIds' => $found > 0 ? [$found] : []]) : (function () use ($api, $idMarketPlace, $text) { $ids = $api->productIds($idMarketPlace, in_array($text('Mode'), ['category', 'manual'], true) ? $text('Mode') : 'latest', (int) $text('IdCategory'), $text('ProductIds') === '' ? [] : explode(',', $text('ProductIds')), (int) ($text('Limit') ?: 12)); return $ids === null ? null : ['ProductIds' => $ids]; })())))),
@@ -49,8 +49,8 @@ $answer = match ($argv[2]) {
     'category-cover.php' => $api->categoryCover($idMarketPlace, (int) $text('IdCategory')),
     'category-thumbs.php' => $api->categoryThumbs($idMarketPlace, array_map('intval', explode(',', $text('Ids')))),
     'brand.php' => $api->brands($idMarketPlace, $language, $text('Slug')),
-    'blog.php' => $text('Slug') !== '' ? $api->blogPost($idMarketPlace, $text('Slug'), $language, $preview)
-        : $api->blog($idMarketPlace, $language, $preview, $text('Category'), $text('Featured') === '1', $text('Limit') === '' ? 12 : (int) $text('Limit'), max(0, (int) $text('Offset')), (int) $text('IdCategory')),
+    'blog.php' => $text('Slug') !== '' ? $api->blogPost($idMarketPlace, $text('Slug'), $language, $preview, preg_match('/^[0-6]\z/', $text('Related')) === 1 ? (int) $text('Related') : 3)
+        : $api->blog($idMarketPlace, $language, $preview, $text('Category'), $text('Featured') === '1', $text('Limit') === '' ? 12 : (int) $text('Limit'), max(0, (int) $text('Offset')), (int) $text('IdCategory'), $text('Tag')),
     'faq.php' => $api->faq($idMarketPlace, $language, preg_match('/^t_[a-z0-9]{4,16}\z/', $text('Topic')) === 1 ? $text('Topic') : ''),
     'redirect.php' => str_starts_with($text('Path'), '/') ? $api->redirect($idMarketPlace, $text('Path')) : null,
     'product-video.php' => (int) $text('IdProduct') > 0 ? $api->productVideo($idMarketPlace, (int) $text('IdProduct')) : $api->coverVideos($idMarketPlace),
@@ -110,6 +110,13 @@ $answer = match ($argv[2]) {
         }
         return ['Done' => true];
     })(),
+    // as api/storefront/creators.php and creator.php (module « Créateurs »)
+    'creators.php' => ($site = $api->languageOf($idMarketPlace, $language)) === null ? null
+        : \Digipart\CreatorPage::listAnswer($idMarketPlace, $site['iso'], $site['default'], (int) $text('IdProduct'), max(1, min(200, (int) ($text('Limit') ?: 60))), max(0, (int) $text('Offset'))),
+    'creator.php' => preg_match('/^[a-z0-9][a-z0-9\-]{0,69}\z/', $text('Slug')) !== 1 || ($site = $api->languageOf($idMarketPlace, $language)) === null ? null
+        : \Digipart\CreatorPage::pageAnswer($idMarketPlace, $text('Slug'), $site['iso'], $site['default'], $preview),
+    // as api/storefront/creator-visit.php: a click on a creator's link, or the visitor's cart tied to the creator (IdCart)
+    'creator-visit.php' => preg_match('/^[a-z0-9][a-z0-9\-]{0,69}\z/', $text('Slug')) !== 1 ? ['Active' => false] : \Digipart\CreatorCommission::visitAnswer($idMarketPlace, $text('Slug'), max(0, (int) $text('IdCart')), $text('Agreed') === '1', $text('Peek') === '1'),
     'sitemap.php' => $api->sitemap($idMarketPlace, in_array($text('Type'), ['product', 'category', 'brand', 'page'], true) ? $text('Type') : null, $language, max(1, (int) $text('Page'))),
     default => null,
 };

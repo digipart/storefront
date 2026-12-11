@@ -3,7 +3,7 @@
 export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
   devtools: { enabled: false },
-  css: ['~/assets/storefront.css', '~/assets/tracking.css'],
+  css: ['~/assets/storefront.css', '~/assets/tracking.css', '~/assets/creators.css'],
   runtimeConfig: {
     digipartUrl: process.env.DIGIPART_URL || '',            // the address of the Digipart back-office of the shop, e.g. https://app.example.com
     clientId: process.env.CLIENT_ID || '',                  // the key of the front (Configuration > Interface)

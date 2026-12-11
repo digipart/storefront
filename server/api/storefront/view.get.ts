@@ -38,8 +38,29 @@ const view = async (event: any): Promise<any> => {
   if (rest === 'favoris' || rest === 'wishlist') { return { Kind: 'favorites', Design: null, Page: null } }
   if (/^(?:[a-z]{2,3}\/)?reset$/.test(rest)) { return { Kind: 'reset', Design: null, Page: null } }
 
+  // the lookbooks of the shop (Sites > Lookbooks): all of them, or those of one category (`lookbooks/<category>`)
+  const books = rest.match(/^lookbooks(?:\/([\p{L}\p{N}_.-]{1,200}))?$/u)
+  let bookSlug = ''
+  if (books) {
+    const answer = await digipart(event, 'lookbook.php', { ...preview, ...language }).catch(() => null)
+    const all: any[] = Array.isArray(answer?.Lookbooks) ? answer.Lookbooks : []
+    const categories: any[] = (Array.isArray(answer?.Categories) ? answer.Categories : []).filter((c: any) => /^[\p{L}\p{N}_-]{1,190}$/u.test(String(c?.Slug)))
+    const category = books[1] ? categories.find(c => String(c.Slug) === books[1]) || null : null
+    // « lookbooks/<name> » that is no category: the lookbook of this name, as its address was once printed
+    if (books[1] && !category) { bookSlug = books[1] }
+    else {
+      const languages: string[] = (site?.Languages || []).map((l: any) => String(l.LanguageIsoCode))
+      const shown = category ? all.filter(b => Number(b.IdCategory) === Number(category.IdCategory)) : all
+      return { Kind: 'lookbooks', Design: null, Page: null, Lookbooks: {
+        Url: prefix + '/lookbooks', Category: category ? { Title: String(category.Title || ''), Slug: String(category.Slug) } : null,
+        Categories: categories.map(c => ({ Title: String(c.Title || ''), Slug: String(c.Slug), Url: prefix + '/lookbooks/' + String(c.Slug) })),
+        Books: shown.slice(0, 200).map(b => ({ Id: Number(b.IdLookbook) || 0, Title: String(b.Title || ''), Cover: String(b.Cover || ''), Url: prefix + '/lookbook/' + String(b.Slug) })),
+        Alternates: category ? Object.fromEntries(Object.entries(category.Slugs || {}).filter(([, slug]) => /^[\p{L}\p{N}_-]{1,190}$/u.test(String(slug))).map(([iso, slug]) => [iso, 'lookbooks/' + slug])) : Object.fromEntries(languages.map(iso => [iso, 'lookbooks'])) } }
+    }
+  }
+
   // a lookbook of the shop, with the products pinned on its pictures
-  const look = rest.match(/^lookbook\/([\p{L}\p{N}_.-]{1,200})$/u)
+  const look = bookSlug ? ['', bookSlug] : rest.match(/^lookbook\/([\p{L}\p{N}_.-]{1,200})$/u)
   if (look) {
     const book = await digipart(event, 'lookbook.php', { ...preview, ...language, Slug: look[1] })
     if (!book) { throw createError({ statusCode: 404, statusMessage: 'not-found' }) }
@@ -48,7 +69,24 @@ const view = async (event: any): Promise<any> => {
     const inTexts = richProductIds(...((book.Blocks as any[]) || []).map(block => block?.Texts?.Html))
     await Promise.all([...new Set([...((book.ProductIds as number[]) || []).slice(0, 60), ...inTexts])].map(async (id) => { const product = await loadProduct(event, id, lang, prefix, visitorCurrency(event), priceBase); if (product) { pinned[id] = product } }))
     // the page « Lookbook » of the site builder, or the alternate this lookbook was given; never published: the lookbook alone
-    return { Kind: 'lookbook', Design: await design('lookbook', { IdLookbook: Number(book.IdLookbook) || 0 }).catch(() => null), Page: null, Lookbook: { Alternates: Object.fromEntries(Object.entries(book.Slugs || {}).map(([iso, slug]) => [iso, 'lookbook/' + slug])), Title: String(book.Title || ''), SeoTitle: String(book.SeoTitle || book.Title || ''), SeoDescription: String(book.SeoDescription || ''), Blocks: book.Blocks || [], Products: pinned } }
+    return { Kind: 'lookbook', Design: await design('lookbook', { IdLookbook: Number(book.IdLookbook) || 0 }).catch(() => null), Page: null, Lookbook: { ListUrl: prefix + '/lookbooks', Alternates: Object.fromEntries(Object.entries(book.Slugs || {}).map(([iso, slug]) => [iso, 'lookbook/' + slug])), Title: String(book.Title || ''), SeoTitle: String(book.SeoTitle || book.Title || ''), SeoDescription: String(book.SeoDescription || ''), Blocks: book.Blocks || [], Products: pinned } }
+  }
+
+  // the creators of the shop (module « Créateurs » of Digipart): their list, the page of one, the page where a creator signs in and edits (never kept, never indexed), « Devenir créateur »
+  if (rest === 'creators' || rest === 'creators/me' || rest === 'creators/join') {
+    const found = await digipart(event, 'creators.php', { ...language, Limit: 120 }).catch(() => null)
+    const cards = creatorCards(found?.Creators, prefix), open = found?.OpenSignup === true
+    const links = { Url: creatorsUrl(prefix), StudioUrl: creatorStudioUrl(prefix), JoinUrl: open ? creatorJoinUrl(prefix) : '' }
+    if (!found || found.Active === false || (rest === 'creators/join' && !open)) { throw createError({ statusCode: 404, statusMessage: 'not-found' }) }
+    if (rest === 'creators/me') { return { Kind: 'creator_studio', Design: null, Page: null, Creators: links } }
+    if (rest === 'creators/join') { return { Kind: 'creator_join', Design: null, Page: null, Creators: links } }
+    return { Kind: 'creators', Design: null, Page: null, Creators: { ...links, List: cards } }
+  }
+  const creatorAt = rest.match(/^creator\/([a-z0-9][a-z0-9-]{0,69})$/)
+  if (creatorAt) {
+    const found = await digipart(event, 'creator.php', { ...preview, ...language, Slug: creatorAt[1]! }).catch(() => null)
+    if (!found) { throw createError({ statusCode: 404, statusMessage: 'not-found' }) }
+    return { Kind: 'creator', Design: null, Page: null, Creator: { ...await creatorPage(event, found, lang, prefix, priceBase), ListUrl: creatorsUrl(prefix) } }
   }
 
   // « Shop the look »: a product and the pieces that go with it (the products associated with it in Digipart), to buy together
@@ -79,11 +117,11 @@ const view = async (event: any): Promise<any> => {
   }
 
   // the blog of the shop (Sites > Blog of Digipart): its list (a page of it, ?page=n), the articles of one category, one article with the products it talks about
-  const blogAt = rest.match(/^blog(?:\/(?:(categorie|category)\/)?([\p{L}\p{N}_-]{1,190}))?$/u)
+  const blogAt = rest.match(/^blog(?:\/(?:(categorie|category|tag)\/)?([\p{L}\p{N}_-]{1,190}))?$/u)
   if (blogAt) {
     const isos: string[] = (site?.Languages || []).map((l: any) => String(l.LanguageIsoCode))
     if (blogAt[2] && !blogAt[1]) {
-      const post = await digipart(event, 'blog.php', { ...preview, ...language, Slug: blogAt[2] })
+      const post = await digipart(event, 'blog.php', { ...preview, ...language, Slug: blogAt[2], Related: 6 })
       if (!post) { throw createError({ statusCode: 404, statusMessage: 'not-found' }) }
       const [postDesign, inText, products] = await Promise.all([design('blog_post', { IdPost: Number(post.IdPost) || 0 }).catch(() => null), richProducts(event, [post.Content], lang, prefix, priceBase),
         Promise.all(((post.ProductIds as number[]) || []).slice(0, 12).map(id => loadProduct(event, Number(id), lang, prefix, visitorCurrency(event), priceBase).catch(() => null))).then(list => list.filter(Boolean))])
@@ -95,12 +133,16 @@ const view = async (event: any): Promise<any> => {
     const own = (blogDesign?.Sections || []).find((x: any) => x.Type === 'main_blog')?.Settings || {}
     const perPage = Math.max(3, Math.min(48, Number(own.PerPage) || 12))
     const pageNumber = Math.max(1, Math.min(500, Number(query.page) || 1))
-    const answer = await digipart(event, 'blog.php', { ...preview, ...language, Category: blogAt[2] || '', Limit: perPage, Offset: (pageNumber - 1) * perPage })
-    if (!answer || (blogAt[2] && !answer.Category)) { throw createError({ statusCode: 404, statusMessage: 'not-found' }) }
+    const byTag = blogAt[1] === 'tag'
+    const answer = await digipart(event, 'blog.php', { ...preview, ...language, Category: byTag ? '' : blogAt[2] || '', Tag: byTag ? blogAt[2] : '', Limit: perPage, Offset: (pageNumber - 1) * perPage })
+    if (!answer || (blogAt[2] && !(byTag ? answer.Tag : answer.Category))) { throw createError({ statusCode: 404, statusMessage: 'not-found' }) }
     const categories = blogCategories(answer.Categories, prefix, lang)
     const category = answer.Category ? blogCategories([answer.Category], prefix, lang)[0] || null : null
-    const alternates = category ? Object.fromEntries(Object.entries(category.Slugs as Record<string, string>).map(([iso, slug]) => [iso, 'blog/' + (iso === 'fr' ? 'categorie/' : 'category/') + slug])) : Object.fromEntries(isos.map(iso => [iso, 'blog']))
-    return { Kind: 'blog', Design: blogDesign, Page: null, Blog: { Posts: blogCards(answer.Posts, prefix, lang), Total: Number(answer.Total) || 0, Page: pageNumber, Pages: Math.max(1, Math.ceil((Number(answer.Total) || 0) / perPage)), PerPage: perPage, Categories: categories, Category: category, Url: blogUrl(prefix, lang, 'home'), Alternates: alternates } }
+    const tags = blogTags(answer.Tags, prefix, lang)
+    const tag = answer.Tag ? blogTags([answer.Tag], prefix, lang)[0] || null : null
+    // a tag is written in one language: its page has no twin in the others
+    const alternates = tag ? { [lang]: 'blog/tag/' + tag.Slug } : category ? Object.fromEntries(Object.entries(category.Slugs as Record<string, string>).map(([iso, slug]) => [iso, 'blog/' + (iso === 'fr' ? 'categorie/' : 'category/') + slug])) : Object.fromEntries(isos.map(iso => [iso, 'blog']))
+    return { Kind: 'blog', Design: blogDesign, Page: null, Blog: { Posts: blogCards(answer.Posts, prefix, lang), Total: Number(answer.Total) || 0, Page: pageNumber, Pages: Math.max(1, Math.ceil((Number(answer.Total) || 0) / perPage)), PerPage: perPage, Categories: categories, Category: category, Tags: tags, Tag: tag, Url: blogUrl(prefix, lang, 'home'), Alternates: alternates } }
   }
 
   // the search: the products whose name or reference holds the words typed (api/storefront/search.php)

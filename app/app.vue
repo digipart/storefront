@@ -145,7 +145,7 @@ if (import.meta.server && closed.value) {
     <ClientOnly><LazySfSearchPanel v-if="searchOpen" /></ClientOnly>
     <footer v-if="site.Footer && !ordering && !choosing"><SfSection v-for="section in site.Footer.Sections" :key="section.Id" :section="section" /></footer>
     <!-- the cookie banner (when the shop set a tracker) and the popups of Digipart: in the browser only, the HTML of a page is the same for every visitor -->
-    <ClientOnly><LazySfConsent v-if="tracking && tracking.ConsentBanner !== false" /><LazySfPopups v-if="!site.Preview && site.Preferences?.Popups !== false" /></ClientOnly>
+    <ClientOnly><LazySfConsent v-if="tracking && tracking.ConsentBanner !== false" /><LazySfPopups v-if="!site.Preview && site.Preferences?.Popups !== false" /><LazySfCreatorLink v-if="!site.Preview" /></ClientOnly>
     <!-- the bar of a preview: which theme is shown, in which language, and the way out. Only whoever holds a preview link sees it. -->
     <SfPreviewBar v-if="site.Preview && route.query.builder === undefined" :site="site" :here="here" :lang-href="langHref" />
   </template>

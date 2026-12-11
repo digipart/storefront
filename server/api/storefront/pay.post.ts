@@ -6,6 +6,7 @@ export default defineEventHandler(async (event) => {
   const body = await readBody(event)
   setResponseHeader(event, 'Cache-Control', 'private, no-store')
   const action = String(body?.Action || '')
+  await creatorBind(event)   // before the order exists: the cart of a visitor a creator's link brought
   // the gift cards pay the amount the cart shows: it is read first, for the country the page shows
   const shown = async () => (await readCart(event, lang, prefix, /^[A-Z]{2}$/.test(String(body?.CountryIsoCode || '')) ? String(body.CountryIsoCode) : '')).ToPay
   if (action === 'gift-add' || action === 'gift-remove') { await readGiftCards(event, await shown()); const error = await changeGiftCards(event, body); return { Error: error, GiftCards: await readGiftCards(event) } }

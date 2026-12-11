@@ -19,7 +19,7 @@ export function agePages() { for (const page of pages.values()) { page.old = tru
 /** Drops the page unless it was redrawn since (`page` is the copy that was served). */
 export function dropPage(key: string, page: Page) { if (pages.get(key) === page) { pages.delete(key) } }
 
-export const personalPath = (path: string) => /\/(panier|cart|commande|checkout|compte|account|favoris|wishlist|reset|parrainage|referral|recherche|search)(\/|$)/.test(path)
+export const personalPath = (path: string) => /\/(panier|cart|commande|checkout|compte|account|favoris|wishlist|reset|parrainage|referral|recherche|search|creators\/me|creators\/join)(\/|$)/.test(path)
 
 /** The key of the page of this request when it may be shared between visitors, else ''. */
 export function pageKey(event: H3Event): string {
@@ -36,7 +36,7 @@ export function pageKey(event: H3Event): string {
 
 // an address with parameters is kept too when they are only those of a listing (page, sort, filters) or of a campaign (utm_…, gclid…: the page is the same); any other: not kept
 const LISTING = ['page', 'sort', 'attr', 'min', 'max', 'tab', 'promo']
-const CAMPAIGN = /^(utm_[a-z]+|gclid|gbraid|wbraid|fbclid|msclkid|ttclid|twclid|li_fat_id|mc_cid|mc_eid|_ga|_gl|igshid|srsltid)$/i
+const CAMPAIGN = /^(utm_[a-z]+|gclid|gbraid|wbraid|fbclid|msclkid|ttclid|twclid|li_fat_id|mc_cid|mc_eid|_ga|_gl|igshid|srsltid|c)$/i   // c: a creator's link (app/plugins/creator-link.client.ts)
 function listingQuery(query: string): string | null {
   if (!query) { return '' }
   if (query.length > 300) { return null }
@@ -56,7 +56,14 @@ export function getPage(key: string): Page | null {
   return page
 }
 
-export function keepPage(key: string, html: string) {
+export function keepPage(key: string, html: string, asked = '') {
+  // the address this copy was drawn for holds one visitor's own parameters (a campaign, a creator's link): the browser of the next visitor would take them for its own, so the copy keeps the path alone
+  const mark = asked.indexOf('?')
+  if (mark > 0) {
+    const full = JSON.stringify(asked), bare = JSON.stringify(asked.slice(0, mark))
+    html = html.split(full).join(bare)
+    for (const [name, value] of new URLSearchParams(asked.slice(mark + 1))) { if (CAMPAIGN.test(name) && value && html.includes(name + '=' + value)) { return } }   // still written somewhere: this copy is not kept
+  }
   pages.delete(key)   // re-inserted last: the oldest keys go first
   pages.set(key, { at: Date.now(), br: brotliCompressSync(Buffer.from(html, 'utf8'), { params: { [constants.BROTLI_PARAM_QUALITY]: 9 } }) })
   if (pages.size > MOST) { for (const old of pages.keys()) { pages.delete(old); if (pages.size < MOST * 0.9) { break } } }

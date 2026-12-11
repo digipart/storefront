@@ -8,7 +8,7 @@ export default defineNitroPlugin((nitro) => {
     // a page every visitor sees the same is kept for the next ones (server/utils/pages.ts): only a real page (200), and only while the site is open to everyone
     if (event.context.sfPageKey && typeof body === 'string' && (response.statusCode || 200) === 200 && /text\/html/.test(String(response.headers?.['content-type'] || 'text/html'))) {
       const site = await digipart(event, '').catch(() => null)
-      if (site && site.State === 'online' && site.Status?.IsLive !== false && !site.Preview) { keepPage(String(event.context.sfPageKey), body) }
+      if (site && site.State === 'online' && site.Status?.IsLive !== false && !site.Preview) { keepPage(String(event.context.sfPageKey), body, event.path) }
     }
     if (typeof body !== 'string' || body.length < 1024 || response.headers?.['content-encoding']) { return }
     const accepted = String(getRequestHeader(event, 'accept-encoding') || '')

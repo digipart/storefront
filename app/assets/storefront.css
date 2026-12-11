@@ -697,6 +697,19 @@ iframe.sf-closed-cover { top: 50%; left: 50%; width: max(100%, 177.78vh); height
 .sf-pin-card img { flex: 0 0 64px; width: 64px; aspect-ratio: 3 / 4; object-fit: cover; }
 .sf-pin-card > span { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 @media (max-width: 767px) { .sf-look-row { grid-template-columns: 1fr; } .sf-pin { left: var(--mx); top: var(--my); } .sf-pin-card { width: 210px; } }
+.sf-look-all { margin: clamp(28px, 5vw, 56px) 0; text-align: center; }
+/* the list of the lookbooks (/lookbooks) */
+.sf-lookbooks { max-width: var(--t-page, 1280px); margin: 0 auto; padding: clamp(28px, 5vw, 56px) 20px clamp(40px, 6vw, 80px); }
+.sf-lookbooks-head { margin-bottom: clamp(20px, 3vw, 36px); }
+.sf-lookbooks-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px 20px; margin: 0; padding: 0; list-style: none; }
+.sf-lookbooks-card { display: block; color: inherit; text-decoration: none; }
+.sf-lookbooks-pic { display: block; aspect-ratio: 4 / 5; overflow: hidden; background: #f1f1f4; }
+.sf-lookbooks-pic img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .5s ease; }
+.sf-lookbooks-card:hover .sf-lookbooks-pic img { transform: scale(1.03); }
+.sf-lookbooks-name { display: block; margin-top: 12px; font-family: var(--t-heading-font, inherit); font-size: 17px; }
+@media (max-width: 900px) { .sf-lookbooks-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 14px; } }
+@media (max-width: 560px) { .sf-lookbooks-grid { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .sf-lookbooks-pic img { transition: none; } }
 
 /* a professional site: prices without tax or locked, buying by lot */
 .sf-ht { margin-left: .35em; font-size: .72em; font-weight: 400; opacity: .7; }
@@ -1887,6 +1900,10 @@ header.sf-over:has(> .sf-s-countdown) + * { padding-top: var(--sf-over-top, 0px)
 .sf-blog-pages { display: flex; justify-content: center; align-items: center; gap: 24px; margin-top: 48px; font-size: 14px; } .sf-blog-pages a { color: inherit; }
 .sf-blog-post-title { font-size: 38px; line-height: 1.15; margin: 8px 0 14px; } .sf-blog-post-lead { font-size: 19px; line-height: 1.5; margin: 0 0 12px; opacity: .9; }
 .sf-blog-post-cover { width: 100%; height: auto; margin: 24px 0 32px; } .sf-blog-post-text { font-size: 17px; line-height: 1.75; } .sf-blog-post-text img { max-width: 100%; height: auto; }
+.sf-blog-tags { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 14px 0 0; font-size: 13px; } .sf-blog-tags a { color: inherit; opacity: .7; text-decoration: none; } .sf-blog-tags a:hover, .sf-blog-tags a[aria-current] { opacity: 1; text-decoration: underline; text-underline-offset: 3px; }
+.sf-blog-post > .sf-blog-tags { margin-top: 32px; }
+/* « À lire aussi » wider than the text: it leaves the column, centred on the screen */
+.sf-blog-post-related.is-page, .sf-blog-post-related.is-full { position: relative; left: 50%; transform: translateX(-50%); width: min(var(--t-page, 1440px), calc(100vw - 40px)); } .sf-blog-post-related.is-full { width: calc(100vw - 40px); }
 .sf-blog-post-products, .sf-blog-post-related { margin-top: 56px; } .sf-blog-post-products h2, .sf-blog-post-related h2 { font-size: 22px; margin: 0 0 20px; }
 .sf-blog-products { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
 .sf-blog-posts-more { text-align: center; margin: 32px 0 0; }

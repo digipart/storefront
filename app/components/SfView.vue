@@ -68,11 +68,13 @@ const paths = computed<Record<string, string> | null>(() => {
   if (kind === 'catalog') { return known(view.value.Category.Alternates, rest.value) }
   if (kind === 'page') { return known(view.value.Page?.Slugs, rest.value) }
   if (kind === 'lookbook') { return known(view.value.Lookbook.Alternates, rest.value) }
+  if (kind === 'lookbooks') { return known(view.value.Lookbooks.Alternates, rest.value) }
   if (kind === 'brand') { return known(view.value.Brand.Alternates, rest.value) }
   if (kind === 'brands') { return known(undefined, rest.value) }
   if (kind === 'look') { return known(undefined, rest.value) }
   if (kind === 'blog') { return known(view.value.Blog.Alternates, rest.value) }
   if (kind === 'blog_post') { return known(view.value.BlogPost.Alternates, rest.value) }
+  if (kind === 'creator' || kind === 'creators') { return all(rest.value) }   // the same address in every language
   if (kind === 'faq') { return known(undefined, rest.value) }
   return null
 })
@@ -89,7 +91,7 @@ const langPaths = useState<{ paths: Record<string, string> | null, query: string
 watch([switchPaths, () => route.fullPath], () => { const q = route.fullPath.indexOf('?'); langPaths.value = { paths: switchPaths.value, query: q >= 0 && view.value?.Kind !== 'product' ? route.fullPath.slice(q) : '' } }, { immediate: true })
 const address = (iso: string, path: string) => origin.value + prefixOf(iso) + (path ? '/' + path : (prefixOf(iso) ? '' : '/'))
 const canonical = computed(() => { const here = site.value?.Route?.LanguageIsoCode || 'fr'; const page = Number(route.query.page) > 1 && ['catalog', 'blog'].includes(view.value?.Kind) ? '?page=' + Number(route.query.page) : ''; return paths.value ? address(here, paths.value[here] ?? rest.value) + page : '' })
-const shareImage = computed(() => view.value?.Product?.Images?.[0] || view.value?.BlogPost?.Cover || site.value?.Preferences?.SocialImage || '')
+const shareImage = computed(() => view.value?.Product?.Images?.[0] || view.value?.BlogPost?.Cover || view.value?.Creator?.Banner || view.value?.Creator?.Avatar || site.value?.Preferences?.SocialImage || '')
 const structured = computed(() => {
   const list: any[] = []
   const product = view.value?.Kind === 'product' ? view.value.Product : null
@@ -97,6 +99,8 @@ const structured = computed(() => {
     list.push({ '@context': 'https://schema.org', '@type': 'Product', name: product.Name, sku: product.Reference || undefined, image: product.Images.slice(0, 6), description: String(product.SeoDescription || product.DescriptionShort || '').replace(/<[^>]+>/g, ' ').trim().slice(0, 500) || undefined, brand: product.Brand ? { '@type': 'Brand', name: product.Brand } : undefined,
       offers: { '@type': 'Offer', url: canonical.value, priceCurrency: product.Currency, price: product.Price.toFixed(2), availability: 'https://schema.org/' + (product.Available ? 'InStock' : 'OutOfStock') } })
   }
+  const creator = view.value?.Kind === 'creator' ? view.value.Creator : null
+  if (creator) { list.push({ '@context': 'https://schema.org', '@type': 'ProfilePage', dateModified: creator.DateUpd ? creator.DateUpd.replace(' ', 'T') : undefined, mainEntity: { '@type': 'Person', name: creator.Name, description: creator.SeoDescription || undefined, image: creator.Avatar || undefined, url: canonical.value, sameAs: creator.Socials.map((s: any) => s.Url) } }) }
   if (view.value?.Kind === 'home') { list.push({ '@context': 'https://schema.org', '@type': 'WebSite', name: site.value?.Name, url: canonical.value }) }
   const post = view.value?.Kind === 'blog_post' ? view.value.BlogPost : null
   if (post) {
@@ -112,8 +116,8 @@ const structured = computed(() => {
 })
 useHead(() => {
   if (!paths.value || site.value?.Preview) { return {} }
-  const title = view.value?.Product?.SeoTitle || view.value?.Category?.SeoTitle || view.value?.Category?.Name || view.value?.Page?.SeoTitle || view.value?.Lookbook?.SeoTitle || view.value?.Brand?.SeoTitle || view.value?.BlogPost?.SeoTitle || site.value?.Preferences?.HomeTitle || site.value?.Name || ''
-  const description = view.value?.Product?.SeoDescription || view.value?.Category?.SeoDescription || view.value?.Page?.SeoDescription || view.value?.Lookbook?.SeoDescription || view.value?.Brand?.SeoDescription || view.value?.BlogPost?.SeoDescription || site.value?.Preferences?.HomeDescription || ''
+  const title = view.value?.Creator?.SeoTitle || view.value?.Product?.SeoTitle || view.value?.Category?.SeoTitle || view.value?.Category?.Name || view.value?.Page?.SeoTitle || view.value?.Lookbook?.SeoTitle || view.value?.Brand?.SeoTitle || view.value?.BlogPost?.SeoTitle || site.value?.Preferences?.HomeTitle || site.value?.Name || ''
+  const description = view.value?.Creator?.SeoDescription || view.value?.Product?.SeoDescription || view.value?.Category?.SeoDescription || view.value?.Page?.SeoDescription || view.value?.Lookbook?.SeoDescription || view.value?.Brand?.SeoDescription || view.value?.BlogPost?.SeoDescription || site.value?.Preferences?.HomeDescription || ''
   const languages = Object.keys(paths.value)
   return {
     link: [{ rel: 'canonical', href: canonical.value },
@@ -143,12 +147,20 @@ useHead(() => view.value?.Kind === 'product'
   ? { title: view.value.Brand.SeoTitle, meta: [{ name: 'description', content: view.value.Brand.SeoDescription }] }
   : view.value?.Kind === 'look'
   ? { title: 'Shop the look · ' + view.value.Look.Product.Name, meta: [{ name: 'description', content: view.value.Look.Product.SeoDescription || view.value.Look.Product.DescriptionShort }] }
+  : view.value?.Kind === 'lookbooks'
+  ? { title: (view.value.Lookbooks.Category ? view.value.Lookbooks.Category.Title + ' · ' : '') + w('Lookbooks') }
   : view.value?.Kind === 'brands'
   ? { title: w('Nos marques') }
+  : view.value?.Kind === 'creator'
+  ? { title: view.value.Creator.SeoTitle, meta: [{ name: 'description', content: view.value.Creator.SeoDescription }] }
+  : view.value?.Kind === 'creators'
+  ? { title: w('Nos créateurs'), meta: [{ name: 'description', content: w('Leurs looks, leurs pièces favorites, leur façon de les porter.') }] }
+  : view.value?.Kind === 'creator_studio' || view.value?.Kind === 'creator_join'
+  ? { title: w(view.value.Kind === 'creator_join' ? 'Devenir créateur' : 'Espace créateur'), meta: [{ name: 'robots', content: 'noindex' }] }
   : view.value?.Kind === 'blog_post'
   ? { title: view.value.BlogPost.SeoTitle, meta: [{ name: 'description', content: view.value.BlogPost.SeoDescription }] }
   : view.value?.Kind === 'blog'
-  ? { title: (view.value.Blog.Category ? view.value.Blog.Category.Title + ' · ' : '') + w('Le blog') + (view.value.Blog.Page > 1 ? ' – ' + w('Page {a}', { a: view.value.Blog.Page }) : ''), meta: [{ name: 'description', content: (view.value.Blog.Posts[0]?.Excerpt || '') }],
+  ? { title: (view.value.Blog.Tag ? '#' + view.value.Blog.Tag.Title + ' · ' : view.value.Blog.Category ? view.value.Blog.Category.Title + ' · ' : '') + w('Le blog') + (view.value.Blog.Page > 1 ? ' – ' + w('Page {a}', { a: view.value.Blog.Page }) : ''), meta: [{ name: 'description', content: (view.value.Blog.Posts[0]?.Excerpt || '') }],
       link: [...(view.value.Blog.Page > 1 ? [{ rel: 'prev', href: canonical.value.replace(/\?page=\d+$/, '') + (view.value.Blog.Page > 2 ? '?page=' + (view.value.Blog.Page - 1) : '') }] : []), ...(view.value.Blog.Page < view.value.Blog.Pages ? [{ rel: 'next', href: canonical.value.replace(/\?page=\d+$/, '') + '?page=' + (view.value.Blog.Page + 1) }] : [])] }
   : view.value?.Kind === 'faq'
   ? { title: w('Questions fréquentes'), meta: [{ name: 'description', content: view.value.Faq.Topics[0]?.Questions[0]?.Question || '' }] }
@@ -183,7 +195,12 @@ useHead(() => view.value?.Kind === 'product'
     <LazySfFavorites v-else-if="view?.Kind === 'favorites'" />
     <LazySfReset v-else-if="view?.Kind === 'reset'" />
     <LazySfLookbook v-else-if="view?.Kind === 'lookbook' && !view.Design" :lookbook="view.Lookbook" />
+    <LazySfLookbooks v-else-if="view?.Kind === 'lookbooks'" :lookbooks="view.Lookbooks" />
     <LazySfLook v-else-if="view?.Kind === 'look' && !view.Design" :look="view.Look" />
+    <LazySfCreator v-else-if="view?.Kind === 'creator'" :creator="view.Creator" />
+    <LazySfCreators v-else-if="view?.Kind === 'creators'" :creators="view.Creators" />
+    <LazySfCreatorStudio v-else-if="view?.Kind === 'creator_studio'" :creators="view.Creators" />
+    <LazySfCreatorJoin v-else-if="view?.Kind === 'creator_join'" :creators="view.Creators" />
     <LazySfBrand v-else-if="view?.Kind === 'brand'" :brand="view.Brand" />
     <LazySfBrands v-else-if="view?.Kind === 'brands'" :brands="view.Brands" />
     <LazySfSearch v-else-if="view?.Kind === 'search' && !view.Design" :key="route.fullPath" :search="view.Search" />

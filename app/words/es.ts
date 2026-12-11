@@ -576,6 +576,8 @@ export default {
   'Aucun pays trouvé': 'Ningún país encontrado',
   'Votre choix n\'a pas pu être enregistré, merci de réessayer.': 'No se ha podido guardar su elección, inténtelo de nuevo.',
   'Le blog': 'El blog',
+  'Étiquettes du blog': 'Etiquetas del blog',
+  'Étiquettes': 'Etiquetas',
   'Catégories du blog': 'Categorías del blog',
   'Aucun article pour le moment.': 'Todavía no hay artículos.',
   'Lire l\'article': 'Leer el artículo',
@@ -610,4 +612,8 @@ export default {
   'Votre adresse de facturation n\'a pas pu être enregistrée.': 'No se ha podido guardar su dirección de facturación.',
   'Envoi par e-mail': 'Envío por correo electrónico',
   'Le paiement en plusieurs fois n\'est pas proposé pour une commande sans livraison.': 'El pago a plazos no se ofrece para un pedido sin envío.',
+  'Lookbooks': 'Lookbooks',
+  'Tous les lookbooks': 'Todos los lookbooks',
+  'Aucun lookbook pour le moment.': 'Aún no hay lookbooks.',
+  'Catégories des lookbooks': 'Categorías de lookbooks',
 }

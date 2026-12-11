@@ -170,7 +170,7 @@ const closedOn = (key: string) => s.value[key] !== false
 const closedCover = computed(() => (closed.value && closedOn('UseCover') ? closed.value.Cover || null : null))
 const closedLogo = computed(() => { const images = closed.value?.Logo?.Images || {}; const first = (Object.values(images)[0] as any[]) || []; return first[0] ? { src: first[0].Src, width: closed.value.Logo.Width } : null })
 const closedWhen = computed(() => (closed.value?.ShowReopenAt && closed.value.ReopenAt ? new Intl.DateTimeFormat(site.value?.Route?.LanguageIsoCode || 'fr', { dateStyle: 'full', timeStyle: 'short', timeZone: 'Europe/Paris' }).format(new Date(closed.value.ReopenAt)) : ''))
-const known = ['hero', 'slideshow', 'banners', 'products', 'image_text', 'richtext', 'columns', 'lookbook', 'stories', 'reviews', 'newsletter', 'social', 'announcement', 'custom_html', 'code', 'main_header', 'main_footer', 'main_page', 'contact_form', 'store_locator', 'whatsapp_signup', 'main_catalog', 'main_product', 'main_cart', 'main_search', 'main_404', 'main_look', 'closed_message', 'countdown', 'product_reviews', 'faq', 'blog_posts', 'main_blog', 'main_blog_post', 'main_lookbook']
+const known = ['creators', 'hero', 'slideshow', 'banners', 'products', 'image_text', 'richtext', 'columns', 'lookbook', 'stories', 'reviews', 'newsletter', 'social', 'announcement', 'custom_html', 'code', 'main_header', 'main_footer', 'main_page', 'contact_form', 'store_locator', 'whatsapp_signup', 'main_catalog', 'main_product', 'main_cart', 'main_search', 'main_404', 'main_look', 'closed_message', 'countdown', 'product_reviews', 'faq', 'blog_posts', 'main_blog', 'main_blog_post', 'main_lookbook']
 // « Compte à rebours »: once its date is past, the section goes (as the page is drawn, then in the browser when it reaches zero), stays at zero or shows a text
 const countdownEnd = computed(() => (type.value === 'countdown' ? Date.parse(String(s.value.EndAt || '')) : NaN))
 const countdownOver = ref(type.value === 'countdown' && !(countdownEnd.value > Date.now()))
@@ -428,7 +428,7 @@ onBeforeUnmount(() => { if (typeof window !== 'undefined') { keepList(); window.
         <div v-else-if="section.Html" v-html="section.Html" />
         <p v-else-if="section.Error" class="sf-liquid-error">{{ section.Error }}</p>
       </div>
-      <div v-else-if="['richtext', 'products', 'lookbook', 'stories', 'reviews', 'newsletter', 'social', 'contact_form', 'store_locator', 'faq', 'blog_posts'].includes(type)" :style="align">
+      <div v-else-if="['richtext', 'products', 'lookbook', 'stories', 'reviews', 'newsletter', 'social', 'contact_form', 'store_locator', 'faq', 'blog_posts', 'creators'].includes(type)" :style="align">
         <SfBlocks :blocks="blocks">
           <div v-if="type === 'newsletter'" class="sf-news-wrap" :style="{ marginLeft: s.Align === 'left' ? 0 : 'auto', marginRight: s.Align === 'right' ? 0 : 'auto' }"><SfNewsletter :button="t.ButtonText" :look="buttonLook(s, 'Button')" /></div>
           <LazySfContact v-else-if="type === 'contact_form'" :settings="s" :texts="t" />
@@ -439,6 +439,7 @@ onBeforeUnmount(() => { if (typeof window !== 'undefined') { keepList(); window.
           <LazySfReviews v-else-if="type === 'reviews'" :settings="s" />
           <LazySfFaq v-else-if="type === 'faq'" :settings="s" />
           <LazySfBlogPosts v-else-if="type === 'blog_posts'" :settings="s" :texts="t" />
+          <LazySfCreatorsFeature v-else-if="type === 'creators'" :settings="s" :texts="t" :product="product?.Id" />
           <SfSocial v-else-if="type === 'social'" :display="s.Display" :shape="s.Shape" :size="s.Size" :gap="s.Gap" :style="{ justifyContent: justify }" />
         </SfBlocks>
       </div>

@@ -250,6 +250,7 @@ const stars = (n: number) => '★'.repeat(Math.round(n)) + '☆'.repeat(5 - Math
       <button v-if="extra?.Reservation?.Stores?.length" type="button" :class="s.Look === 'link' ? 'sf-plink' : 'sf-btn is-outline sf-stock-btn'" aria-haspopup="dialog" @click="storesOpen = true">{{ t.Text || w(s.Reserve !== false ? 'Disponibilité et réservation en boutique' : 'Vérifier la disponibilité en boutique') }}</button>
       <LazySfStoreStock v-if="storesOpen" :product="product" :variant="picked" :reserve="s.Reserve !== false" @close="storesOpen = false" />
     </div>
+    <LazySfCreatorsFeature v-else-if="block.Type === 'p_creators'" block :settings="s" :texts="t" :product="product.Id" />
     <LazySfStories v-else-if="block.Type === 'p_stories'" place="product" :product="product.Id" :size="s.Size || 64" :gap="14" />
     <template v-else-if="block.Type === 'p_points' && earn > 0">
       <p v-if="s.Look === 'line'" class="sf-points">{{ w('Gagnez') }} <strong>{{ earn }}</strong> {{ w(earn > 1 ? 'points de fidélité avec cet achat' : 'point de fidélité avec cet achat') }}</p>
