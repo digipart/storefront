@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The products a creator chooses among those of the shop: a search, the chosen ones in their order (move up, remove). `ids` is the list; `products` what is known of each (name, photo).
+// The products a creator chooses among those of the shop: a search, the chosen ones in their order (drag or move up, remove). `ids` is the list; `products` what is known of each (name, photo).
 const props = defineProps<{ ids: number[], products: Record<number, any>, max?: number }>()
 const emit = defineEmits<{ 'update:ids': [ids: number[]], known: [product: any] }>()
 const site = inject<Ref<any>>('sfSite')!
@@ -27,6 +27,13 @@ function move(id: number, by: number) {
   if (at < 0 || to < 0 || to >= list.length) { return }
   list.splice(at, 1); list.splice(to, 0, id); emit('update:ids', list)
 }
+// drag a chosen piece onto another to change the order (the arrows stay for the keyboard and the phone)
+const held = ref(0)
+function over(id: number) {
+  if (!held.value || held.value === id) { return }
+  const list = props.ids.filter(n => n !== held.value), at = list.indexOf(id), from = props.ids.indexOf(held.value), to = props.ids.indexOf(id)
+  list.splice(from < to ? at + 1 : at, 0, held.value); emit('update:ids', list)
+}
 onBeforeUnmount(() => clearTimeout(timer))
 </script>
 
@@ -43,7 +50,7 @@ onBeforeUnmount(() => clearTimeout(timer))
     </ul>
     <p v-if="full" class="sf-muted">{{ w('Vous avez atteint le nombre maximum de pièces.') }}</p>
     <ol v-if="ids.length" class="sf-creator-chosen">
-      <li v-for="(id, i) in ids" :key="id">
+      <li v-for="(id, i) in ids" :key="id" draggable="true" :class="{ 'is-held': held === id }" :title="w('Glissez pour changer l\'ordre')" @dragstart="held = id" @dragend="held = 0" @dragover.prevent="over(id)" @drop.prevent>
         <img v-if="products[id]?.Images?.[0]" :src="products[id].Images[0]" alt="" loading="lazy"><span>{{ products[id]?.Name || w('Pièce qui n\'est plus en vente') }}</span>
         <slot name="item" :id="id" />
         <button type="button" :disabled="i === 0" :aria-label="w('Monter')" @click="move(id, -1)">↑</button>

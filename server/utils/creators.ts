@@ -89,6 +89,21 @@ export async function creatorCall(event: H3Event, name: string, options: { metho
   }
 }
 
+/** A photo of the signed-in creator, read by Digipart (api/creator/photo): {bytes, type}, null when it is not theirs or cannot be read. */
+export async function creatorPhoto(event: H3Event, url: string): Promise<{ bytes: Buffer, type: string } | null> {
+  const config = useRuntimeConfig(event), root = String(config.digipartUrl || config.localUrl || '').replace(/\/+$/, ''), token = creatorToken(event)
+  if (!root || !token) { return null }
+  try {
+    const answer = await $fetch.raw<ArrayBuffer>(root + '/api/creator/photo', { query: { Url: url }, retry: 0, timeout: 30000, ignoreResponseError: true, responseType: 'arrayBuffer', headers: { Authorization: 'Bearer ' + token } })
+    const type = String(answer.headers.get('content-type') || '').split(';')[0]!.trim()
+    if (answer.status === 401) { setCreatorToken(event, '') }
+    return answer.status === 200 && answer._data && ['image/jpeg', 'image/png', 'image/webp'].includes(type) ? { bytes: Buffer.from(answer._data), type } : null
+  } catch (error: any) {
+    console.error('[creator] Digipart did not answer for photo: ' + String(error?.message || error).slice(0, 200))
+    return null
+  }
+}
+
 // what Digipart says in English, said in French: the page shows it through w()
 const SAID: Record<string, string> = {
   'A name is required.': 'Indiquez votre nom.',

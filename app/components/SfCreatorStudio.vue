@@ -67,6 +67,32 @@ async function upload(file: File): Promise<{ Url: string, MediaType: string } | 
   } catch { error.value = 'L\'envoi du fichier a échoué, merci de réessayer.'; return null } finally { busy.value = false }
 }
 const picked = (event: Event): File | null => { const input = event.target as HTMLInputElement, file = input.files?.[0] || null; input.value = ''; return file }
+// a photo goes through the photo tool first, a video is sent as it is
+const chosen = new Map<string, File>()   // address of a photo sent in this visit -> the file it was cut from
+const cut = async (file: File, kind: 'avatar' | 'banner' | 'look'): Promise<{ Url: string, MediaType: string } | null> => {
+  const framed = file.type.startsWith('image/') ? await photoTool(file, kind, w) : file
+  const sent = framed ? await upload(framed) : null
+  if (sent && sent.MediaType === 'image') { chosen.set(sent.Url, file) }
+  return sent
+}
+// « Recadrer »: the file chosen in this visit when there is one (nothing lost), the photo already sent otherwise
+async function again(url: string, kind: 'avatar' | 'banner' | 'look'): Promise<{ Url: string, MediaType: string } | null> {
+  if (busy.value || !url) { return null }
+  let file = chosen.get(url) || null
+  if (!file) {
+    busy.value = true; error.value = ''
+    try { const blob = await $fetch<Blob>('/api/storefront/creator-photo', { query: { u: url }, responseType: 'blob' }); file = new File([blob], 'photo.jpg', { type: blob.type }) } catch { error.value = 'Cette photo est illisible.' } finally { busy.value = false }
+  }
+  if (!file) { return null }
+  const origin = file, sent = await cut(file, kind)
+  if (sent) { chosen.set(sent.Url, origin) }
+  return sent
+}
+async function recrop(kind: 'avatar' | 'banner' | 'look') {
+  const sent = await again(kind === 'avatar' ? profile.Avatar : kind === 'banner' ? profile.Banner : look.Media, kind)
+  if (!sent) { return }
+  if (kind === 'avatar') { profile.Avatar = sent.Url } else if (kind === 'banner') { profile.Banner = sent.Url } else { look.Media = sent.Url; look.Pins = {} }
+}
 const drawer = ref<HTMLElement | null>(null)
 function show(what: '' | 'profile' | 'look' | 'picks' | 'account' | 'sales') { error.value = ''; note.value = ''; panel.value = what; document.documentElement.style.overflow = what ? 'hidden' : ''; if (what) { nextTick(() => drawer.value?.focus()) } }
 onBeforeUnmount(() => { document.documentElement.style.overflow = '' })
@@ -89,8 +115,8 @@ function editProfile() {
   profile.Texts = Object.fromEntries(languages.value.map(iso => [iso, { Tagline: textOf(iso)?.Tagline || '', Bio: textOf(iso)?.Bio || '' }]))
   show('profile')
 }
-async function pickAvatar(event: Event) { const file = picked(event); if (!file) { return } const sent = await upload(file); if (sent) { if (sent.MediaType === 'image') { profile.Avatar = sent.Url } else { error.value = 'Choisissez une photo.' } } }
-async function pickBanner(event: Event) { const file = picked(event); if (!file) { return } const sent = await upload(file); if (sent) { if (sent.MediaType === 'video') { profile.BannerVideo = sent.Url } else { profile.Banner = sent.Url } } }
+async function pickAvatar(event: Event) { const file = picked(event); if (!file) { return } const sent = await cut(file, 'avatar'); if (sent) { if (sent.MediaType === 'image') { profile.Avatar = sent.Url } else { error.value = 'Choisissez une photo.' } } }
+async function pickBanner(event: Event) { const file = picked(event); if (!file) { return } const sent = await cut(file, 'banner'); if (sent) { if (sent.MediaType === 'video') { profile.BannerVideo = sent.Url } else { profile.Banner = sent.Url } } }
 async function saveProfile() {
   const ok = await send({ Action: 'profile', DisplayName: profile.Name, AvatarUrl: profile.Avatar, Banner: { ImageUrl: profile.Banner, VideoUrl: profile.BannerVideo },
     Socials: NETWORKS.map(([key]) => ({ Network: key, Url: (profile.Socials[key] || '').trim() })), Texts: Object.entries(profile.Texts).map(([iso, t]) => ({ LanguageIsoCode: iso, Tagline: t.Tagline, Bio: t.Bio })) })
@@ -105,7 +131,7 @@ function editLook(found?: any) {
   look.Pins = Object.fromEntries((found?.Products || []).filter((p: any) => p.X !== null && p.Y !== null).map((p: any) => [p.IdProduct, { X: p.X, Y: p.Y }]))
   show('look')
 }
-async function pickLook(event: Event) { const file = picked(event); if (!file) { return } const sent = await upload(file); if (sent) { look.Media = sent.Url; look.Type = sent.MediaType; look.Poster = ''; look.Pins = {} } }
+async function pickLook(event: Event) { const file = picked(event); if (!file) { return } const sent = await cut(file, 'look'); if (sent) { look.Media = sent.Url; look.Type = sent.MediaType; look.Poster = ''; look.Pins = {} } }
 async function pickPoster(event: Event) { const file = picked(event); if (!file) { return } const sent = await upload(file); if (sent && sent.MediaType === 'image') { look.Poster = sent.Url } }
 function place(event: MouseEvent) {
   if (!look.placing) { return }
@@ -188,9 +214,11 @@ const TITLES: Record<string, string> = { profile: 'Mon profil', look: 'Look', pi
 
               <template v-if="panel === 'profile'">
                 <div class="sf-creator-file"><span class="sf-creator-avatar"><img v-if="profile.Avatar" :src="profile.Avatar" alt=""><i v-else aria-hidden="true">{{ (profile.Name || '?').slice(0, 1) }}</i></span>
-                  <label class="sf-btn is-outline">{{ w(busy ? 'Envoi…' : 'Changer ma photo') }}<input type="file" accept="image/jpeg,image/png,image/webp" class="sf-sr" :disabled="busy" @change="pickAvatar"></label></div>
+                  <label class="sf-btn is-outline">{{ w(busy ? 'Envoi…' : 'Changer ma photo') }}<input type="file" accept="image/jpeg,image/png,image/webp" class="sf-sr" :disabled="busy" @change="pickAvatar"></label>
+                  <button v-if="profile.Avatar" type="button" class="sf-btn is-link" :disabled="busy" @click="recrop('avatar')">{{ w('Recadrer') }}</button></div>
                 <div class="sf-creator-file is-banner"><span class="sf-creator-thumb"><video v-if="profile.BannerVideo" :src="profile.BannerVideo + '#t=0.1'" muted playsinline preload="metadata" /><img v-else-if="profile.Banner" :src="profile.Banner" alt=""></span>
                   <label class="sf-btn is-outline">{{ w(busy ? 'Envoi…' : 'Bannière : photo ou vidéo') }}<input type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm" class="sf-sr" :disabled="busy" @change="pickBanner"></label>
+                  <button v-if="profile.Banner" type="button" class="sf-btn is-link" :disabled="busy" @click="recrop('banner')">{{ w('Recadrer') }}</button>
                   <button v-if="profile.BannerVideo" type="button" class="sf-btn is-link" @click="profile.BannerVideo = ''">{{ w('Retirer la vidéo') }}</button></div>
                 <label>{{ w('Votre nom ou votre pseudo') }}<input v-model="profile.Name" type="text" maxlength="120" required></label>
                 <div v-if="languages.length > 1" class="sf-creator-tabs" role="tablist"><button v-for="iso in languages" :key="iso" type="button" role="tab" :aria-selected="profile.tab === iso" @click="profile.tab = iso">{{ iso.toUpperCase() }}</button></div>
@@ -211,6 +239,7 @@ const TITLES: Record<string, string> = { profile: 'Mon profil', look: 'Look', pi
                 </div>
                 <p v-if="look.placing" class="sf-creator-hint" role="status">{{ w('Cliquez sur la photo, à l\'endroit de la pièce.') }}</p>
                 <label class="sf-btn is-outline">{{ w(busy ? 'Envoi…' : look.Media ? 'Changer la photo ou la vidéo' : 'Choisir une photo ou une vidéo') }}<input type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm" class="sf-sr" :disabled="busy" @change="pickLook"></label>
+                <button v-if="look.Media && look.Type !== 'video'" type="button" class="sf-btn is-link" :disabled="busy" @click="recrop('look')">{{ w('Recadrer') }}</button>
                 <label v-if="look.Type === 'video'" class="sf-btn is-link">{{ w(look.Poster ? 'Changer l\'image de couverture' : 'Ajouter une image de couverture') }}<input type="file" accept="image/jpeg,image/png,image/webp" class="sf-sr" :disabled="busy" @change="pickPoster"></label>
                 <p class="sf-muted">{{ w('Photo : JPEG, PNG ou WebP, 20 Mo au plus. Vidéo : MP4, MOV ou WebM, 100 Mo au plus.') }}</p>
                 <label>{{ w('Légende') }}<textarea v-model="look.Caption" rows="3" maxlength="500" /></label>
